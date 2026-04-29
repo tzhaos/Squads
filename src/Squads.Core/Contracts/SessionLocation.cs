@@ -3,7 +3,7 @@ namespace Squads.Core.Contracts;
 public sealed record SessionLocation(
     SessionLocationKind Kind,
     int? ProcessId,
-    nint? WindowHandle,
+    long? WindowHandle,
     string? ProcessName,
     string? ExecutablePath,
     string? WindowTitle,

@@ -1,4 +1,5 @@
 using Squads.Core.Contracts;
+using Squads.Core.Monitor.Codex;
 using Squads.Core.Monitor.Configuration;
 using Squads.Core.Monitor.Sessions;
 
@@ -86,6 +87,74 @@ public sealed class SessionStoreTests
     }
 
     [Fact]
+    public void ApplyCodexThread_CreatesCodexSessionFromStateStore()
+    {
+        var store = CreateStore();
+        var createdAt = DateTimeOffset.Parse("2026-04-29T12:00:00Z");
+        var updatedAt = createdAt.AddMinutes(5);
+        var location = CreateLocation(processId: 28796, windowHandle: 123, observedAt: updatedAt);
+
+        store.ApplyCodexThread(
+            new CodexThreadState(
+                ThreadId: "thread-1",
+                Title: "Fix stale rollout state merge",
+                WorkingDirectory: "D:\\Workspace\\Squads",
+                Source: "vscode",
+                TranscriptPath: "C:\\Users\\me\\.codex\\sessions\\rollout.jsonl",
+                CreatedAt: createdAt,
+                UpdatedAt: updatedAt),
+            SessionPhase.Processing,
+            location,
+            [location]);
+
+        var session = Assert.Single(store.AllSnapshot());
+        Assert.Equal(AgentIds.Codex, session.AgentId);
+        Assert.Equal("thread-1", session.ExternalSessionId);
+        Assert.Equal("Fix stale rollout state merge", session.Title);
+        Assert.Equal(SessionPhase.Processing, session.Phase);
+        Assert.Equal("Codex Desktop active", session.CurrentAction);
+        Assert.Equal(updatedAt, session.CurrentActionUpdatedAt);
+        Assert.Equal("D:\\Workspace\\Squads", session.Cwd);
+        Assert.Equal("C:\\Users\\me\\.codex\\sessions\\rollout.jsonl", session.SourcePath);
+        Assert.Equal(28796, session.Location?.ProcessId);
+    }
+
+    [Fact]
+    public void ApplyCodexThread_DoesNotOverwriteNewerHookState()
+    {
+        var store = CreateStore();
+        var newerAt = DateTimeOffset.Parse("2026-04-29T12:00:00Z");
+        var olderAt = newerAt.AddMinutes(-5);
+
+        store.ApplyHook(CreateHook(
+            provider: AgentIds.Codex,
+            eventType: "PermissionRequest",
+            externalSessionId: "thread-1",
+            toolName: "shell_command",
+            receivedAt: newerAt));
+
+        store.ApplyCodexThread(
+            new CodexThreadState(
+                ThreadId: "thread-1",
+                Title: "Fix stale rollout state merge",
+                WorkingDirectory: "D:\\Workspace\\Squads",
+                Source: "vscode",
+                TranscriptPath: null,
+                CreatedAt: olderAt.AddMinutes(-10),
+                UpdatedAt: olderAt),
+            SessionPhase.Processing,
+            location: null,
+            candidateLocations: []);
+
+        var session = Assert.Single(store.AllSnapshot());
+        Assert.Equal(SessionPhase.WaitingForApproval, session.Phase);
+        Assert.Equal("Waiting for approval: shell_command", session.CurrentAction);
+        Assert.Equal("Fix stale rollout state merge", session.Title);
+        Assert.Equal(newerAt, session.CurrentActionUpdatedAt);
+        Assert.Equal(newerAt, session.LastActivity);
+    }
+
+    [Fact]
     public void ApplyHook_PreservesNewerLocationWhenOlderHookArrives()
     {
         var store = CreateStore();
@@ -114,9 +183,9 @@ public sealed class SessionStoreTests
 
         var session = Assert.Single(store.AllSnapshot());
         Assert.Equal(40, session.Location?.ProcessId);
-        Assert.Equal((nint)123, session.Location?.WindowHandle);
+        Assert.Equal(123, session.Location?.WindowHandle);
         Assert.Single(session.CandidateLocations);
-        Assert.Equal((nint)123, session.CandidateLocations[0].WindowHandle);
+        Assert.Equal(123, session.CandidateLocations[0].WindowHandle);
     }
 
     [Fact]
@@ -189,7 +258,7 @@ public sealed class SessionStoreTests
             ReceivedAt: receivedAt);
     }
 
-    private static SessionLocation CreateLocation(int processId, nint windowHandle, DateTimeOffset observedAt)
+    private static SessionLocation CreateLocation(int processId, long windowHandle, DateTimeOffset observedAt)
     {
         return new SessionLocation(
             Kind: SessionLocationKind.WindowsTerminal,

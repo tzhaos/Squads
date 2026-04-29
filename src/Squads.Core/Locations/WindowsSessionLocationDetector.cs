@@ -163,7 +163,7 @@ internal sealed class WindowsSessionLocationDetector(
         return new SessionLocation(
             Kind: InferLocationKind(process, context.Terminal),
             ProcessId: process.ProcessId,
-            WindowHandle: window.WindowHandle,
+            WindowHandle: window.WindowHandle.ToInt64(),
             ProcessName: process.ProcessName,
             ExecutablePath: process.ExecutablePath,
             WindowTitle: window.Title,
@@ -188,7 +188,7 @@ internal sealed class WindowsSessionLocationDetector(
         var byIdentity = new Dictionary<string, SessionLocation>(StringComparer.OrdinalIgnoreCase);
         foreach (var candidate in candidates)
         {
-            var key = candidate.WindowHandle is { } handle && handle != nint.Zero
+            var key = candidate.WindowHandle is { } handle && handle != 0
                 ? $"window:{handle}"
                 : $"process:{candidate.ProcessId}";
             if (!byIdentity.TryGetValue(key, out var existing)

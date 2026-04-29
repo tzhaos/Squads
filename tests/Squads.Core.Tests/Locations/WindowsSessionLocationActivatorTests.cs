@@ -50,7 +50,7 @@ public sealed class WindowsSessionLocationActivatorTests
         Assert.Equal("No activatable window was found for the session location.", result.Message);
     }
 
-    private static SessionLocation CreateLocation(int? processId, nint? windowHandle)
+    private static SessionLocation CreateLocation(int? processId, long? windowHandle)
     {
         return new SessionLocation(
             Kind: SessionLocationKind.Other,

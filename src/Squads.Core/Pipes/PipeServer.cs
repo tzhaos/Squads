@@ -158,7 +158,7 @@ internal sealed class PipeServer(
 
         locations.AddRange(session.CandidateLocations);
         return locations
-            .DistinctBy(location => location.WindowHandle is { } handle && handle != nint.Zero
+            .DistinctBy(location => location.WindowHandle is { } handle && handle != 0
                 ? $"window:{handle}"
                 : $"process:{location.ProcessId}")
             .OrderByDescending(location => location.Confidence)

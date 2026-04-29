@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Squads.Core.Contracts;
+using Squads.Core.Monitor.Codex;
 using Squads.Core.Monitor.Configuration;
 
 namespace Squads.Core.Monitor.Sessions;
@@ -66,6 +67,33 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
             LastActivity: hook.ReceivedAt));
     }
 
+    public void ApplyCodexThread(
+        CodexThreadState thread,
+        SessionPhase phase,
+        SessionLocation? location,
+        IReadOnlyList<SessionLocation> candidateLocations)
+    {
+        Upsert(new SessionState(
+            Key: new SessionKey(AgentIds.Codex, thread.ThreadId),
+            AgentId: AgentIds.Codex,
+            ExternalSessionId: thread.ThreadId,
+            Provider: AgentIds.Codex,
+            Phase: phase,
+            Cwd: thread.WorkingDirectory,
+            Title: thread.Title,
+            Preview: thread.Source,
+            CurrentAction: "Codex Desktop active",
+            CurrentToolName: null,
+            CurrentActionUpdatedAt: thread.UpdatedAt,
+            LastEvent: "codex.state",
+            LastToolName: null,
+            SourcePath: thread.TranscriptPath,
+            Location: location,
+            CandidateLocations: candidateLocations,
+            CreatedAt: thread.CreatedAt,
+            LastActivity: thread.UpdatedAt));
+    }
+
     private void Upsert(SessionState incoming)
     {
         sessions.AddOrUpdate(
@@ -79,8 +107,8 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
                 return existing with
                 {
                     Phase = stateIsCurrent ? incoming.Phase : existing.Phase,
-                    Cwd = incoming.Cwd ?? existing.Cwd,
-                    Title = incoming.Title ?? existing.Title,
+                    Cwd = contentIsCurrent ? incoming.Cwd ?? existing.Cwd : existing.Cwd ?? incoming.Cwd,
+                    Title = contentIsCurrent ? incoming.Title ?? existing.Title : existing.Title ?? incoming.Title,
                     Preview = contentIsCurrent ? incoming.Preview ?? existing.Preview : existing.Preview,
                     CurrentAction = stateIsCurrent ? incoming.CurrentAction ?? existing.CurrentAction : existing.CurrentAction,
                     CurrentToolName = stateIsCurrent ? incoming.CurrentToolName ?? existing.CurrentToolName : existing.CurrentToolName,
@@ -89,7 +117,7 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
                         : existing.CurrentActionUpdatedAt,
                     LastEvent = stateIsCurrent ? incoming.LastEvent ?? existing.LastEvent : existing.LastEvent,
                     LastToolName = stateIsCurrent ? incoming.LastToolName ?? existing.LastToolName : existing.LastToolName,
-                    SourcePath = incoming.SourcePath ?? existing.SourcePath,
+                    SourcePath = contentIsCurrent ? incoming.SourcePath ?? existing.SourcePath : existing.SourcePath ?? incoming.SourcePath,
                     Location = stateIsCurrent ? incoming.Location ?? existing.Location : existing.Location,
                     CandidateLocations = stateIsCurrent && incoming.CandidateLocations.Count > 0
                         ? incoming.CandidateLocations

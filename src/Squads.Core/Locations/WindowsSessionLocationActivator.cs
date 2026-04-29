@@ -19,7 +19,7 @@ internal sealed class WindowsSessionLocationActivator : ISessionLocationActivato
         cancellationToken.ThrowIfCancellationRequested();
 
         var windowHandle = IsNonZero(location.WindowHandle)
-            ? location.WindowHandle!.Value
+            ? new IntPtr(location.WindowHandle!.Value)
             : FindMainWindow(location.ProcessId);
         if (!IsNonZero(windowHandle))
         {
@@ -63,6 +63,11 @@ internal sealed class WindowsSessionLocationActivator : ISessionLocationActivato
     private static bool IsNonZero(nint? value)
     {
         return value is not null && value.Value != nint.Zero;
+    }
+
+    private static bool IsNonZero(long? value)
+    {
+        return value is not null && value.Value != 0;
     }
 
     private static bool IsPositiveProcessId(int? value)
