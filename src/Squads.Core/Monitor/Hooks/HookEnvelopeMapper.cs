@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Squads.Core.Contracts;
 using Squads.Core.Contracts.Json;
+using Squads.Core.Locations;
 
 namespace Squads.Core.Monitor.Hooks;
 
@@ -31,7 +32,9 @@ internal sealed class HookEnvelopeMapper
         var toolName = JsonElementReader.FirstString(
             JsonElementReader.FindString(payload, "tool_name"),
             JsonElementReader.FindString(metadata, "tool_name"));
-        var location = CreateLocation(body, cwd);
+        var locationResolution = SessionLocationResolver
+            .CreateDefault()
+            .Resolve(CreateLocationContext(body, cwd, DateTimeOffset.UtcNow));
 
         return new HookEnvelope(
             Provider: JsonElementReader.FindString(body, "provider") ?? "codex",
@@ -40,47 +43,33 @@ internal sealed class HookEnvelopeMapper
             Cwd: cwd,
             ToolName: toolName,
             Source: JsonElementReader.FindString(body, "source"),
-            Location: location,
-            CandidateLocations: location is null ? [] : [location],
+            Location: locationResolution.Primary,
+            CandidateLocations: locationResolution.Candidates,
             ReceivedAt: DateTimeOffset.UtcNow);
     }
 
-    private static SessionLocation? CreateLocation(JsonElement body, string? cwd)
+    private static SessionLocationContext CreateLocationContext(
+        JsonElement body,
+        string? cwd,
+        DateTimeOffset observedAt)
     {
         var process = JsonElementReader.FindObject(body, "process");
         var terminal = JsonElementReader.FindObject(body, "terminal");
-        var processId = FindInt(process, "parentPid") ?? FindInt(process, "pid");
-        var processName = JsonElementReader.FindString(process, "processName");
-        var executablePath = JsonElementReader.FindString(process, "executablePath");
-        var terminalProfile = JsonElementReader.FindString(terminal, "sessionName");
-        var terminalSessionId = JsonElementReader.FindString(terminal, "windowsTerminalSession");
 
-        if (processId is null
-            && string.IsNullOrWhiteSpace(processName)
-            && string.IsNullOrWhiteSpace(executablePath)
-            && string.IsNullOrWhiteSpace(cwd)
-            && string.IsNullOrWhiteSpace(terminalProfile)
-            && string.IsNullOrWhiteSpace(terminalSessionId))
-        {
-            return null;
-        }
-
-        return new SessionLocation(
-            Kind: InferLocationKind(processName, executablePath, terminalSessionId),
-            ProcessId: processId,
-            WindowHandle: null,
-            ProcessName: processName,
-            ExecutablePath: executablePath,
-            WindowTitle: null,
+        return new SessionLocationContext(
             WorkingDirectory: cwd,
-            AppUserModelId: null,
-            TerminalProfile: terminalProfile,
-            TerminalSessionId: terminalSessionId,
-            Confidence: processId is not null || !string.IsNullOrWhiteSpace(terminalSessionId)
-                ? SessionLocationConfidence.Medium
-                : SessionLocationConfidence.Low,
-            Reason: "Derived from hook process and terminal metadata.",
-            ObservedAt: DateTimeOffset.UtcNow);
+            Process: process is null ? null : new HookProcessInfo(
+                Pid: FindInt(process, "pid") ?? 0,
+                ParentPid: FindInt(process, "parentPid"),
+                ProcessName: JsonElementReader.FindString(process, "processName"),
+                ExecutablePath: JsonElementReader.FindString(process, "executablePath"),
+                Arguments: []),
+            Terminal: terminal is null ? null : new HookTerminalInfo(
+                SessionName: JsonElementReader.FindString(terminal, "sessionName"),
+                WindowsTerminalSession: JsonElementReader.FindString(terminal, "windowsTerminalSession"),
+                IsInputRedirected: FindBool(terminal, "isInputRedirected"),
+                IsOutputRedirected: FindBool(terminal, "isOutputRedirected")),
+            ObservedAt: observedAt);
     }
 
     private static int? FindInt(JsonElement? element, string name)
@@ -98,42 +87,16 @@ internal sealed class HookEnvelopeMapper
         };
     }
 
-    private static SessionLocationKind InferLocationKind(
-        string? processName,
-        string? executablePath,
-        string? terminalSessionId)
+    private static bool FindBool(JsonElement? element, string name)
     {
-        if (!string.IsNullOrWhiteSpace(terminalSessionId))
+        if (element is null || !JsonElementReader.TryGetProperty(element.Value, name, out var value))
         {
-            return SessionLocationKind.WindowsTerminal;
+            return false;
         }
 
-        var name = $"{processName} {executablePath}".ToLowerInvariant();
-        if (name.Contains("powershell") || name.Contains("pwsh"))
-        {
-            return SessionLocationKind.PowerShell;
-        }
-
-        if (name.Contains("cmd.exe"))
-        {
-            return SessionLocationKind.Cmd;
-        }
-
-        if (name.Contains("code.exe"))
-        {
-            return SessionLocationKind.VSCode;
-        }
-
-        if (name.Contains("codex"))
-        {
-            return SessionLocationKind.CodexDesktop;
-        }
-
-        if (name.Contains("claude"))
-        {
-            return SessionLocationKind.ClaudeDesktop;
-        }
-
-        return SessionLocationKind.Other;
+        return value.ValueKind == JsonValueKind.True
+            || (value.ValueKind == JsonValueKind.String
+                && bool.TryParse(value.GetString(), out var parsed)
+                && parsed);
     }
 }
