@@ -9,6 +9,7 @@ internal static class SessionPhaseResolver
         return eventType switch
         {
             "SessionEnd" => SessionPhase.Ended,
+            "SubagentStop" => SessionPhase.Ended,
             "PermissionRequest" => SessionPhase.WaitingForApproval,
             "PreCompact" => SessionPhase.Compacting,
             "Stop" => SessionPhase.WaitingForInput,

@@ -29,9 +29,25 @@ internal sealed class HookEnvelopeMapper
             JsonElementReader.FindString(body, "cwd"),
             JsonElementReader.FindString(payload, "cwd"),
             JsonElementReader.FindString(metadata, "cwd"));
+        var title = JsonElementReader.FirstString(
+            JsonElementReader.FindString(body, "title"),
+            JsonElementReader.FindString(payload, "title"),
+            JsonElementReader.FindString(payload, "session_title"),
+            JsonElementReader.FindString(payload, "sessionTitle"),
+            JsonElementReader.FindString(metadata, "title"),
+            JsonElementReader.FindString(metadata, "session_title"),
+            JsonElementReader.FindString(metadata, "sessionTitle"));
+        var sourcePath = JsonElementReader.FirstString(
+            JsonElementReader.FindString(body, "sourcePath"),
+            JsonElementReader.FindString(payload, "transcript_path"),
+            JsonElementReader.FindString(payload, "transcriptPath"),
+            JsonElementReader.FindString(metadata, "transcript_path"),
+            JsonElementReader.FindString(metadata, "transcriptPath"));
         var toolName = JsonElementReader.FirstString(
             JsonElementReader.FindString(payload, "tool_name"),
-            JsonElementReader.FindString(metadata, "tool_name"));
+            JsonElementReader.FindString(payload, "toolName"),
+            JsonElementReader.FindString(metadata, "tool_name"),
+            JsonElementReader.FindString(metadata, "toolName"));
         var locationResolution = SessionLocationResolver
             .CreateDefault()
             .Resolve(CreateLocationContext(body, cwd, DateTimeOffset.UtcNow));
@@ -41,8 +57,10 @@ internal sealed class HookEnvelopeMapper
             EventType: eventType,
             ExternalSessionId: sessionId,
             Cwd: cwd,
+            Title: title,
             ToolName: toolName,
             Source: JsonElementReader.FindString(body, "source"),
+            SourcePath: sourcePath,
             Location: locationResolution.Primary,
             CandidateLocations: locationResolution.Candidates,
             ReceivedAt: DateTimeOffset.UtcNow);

@@ -8,7 +8,7 @@ internal sealed class HookMetadataLocationDetector : ISessionLocationDetector
 
     public IReadOnlyList<SessionLocation> Detect(SessionLocationContext context)
     {
-        var processId = context.Process?.ParentPid ?? context.Process?.Pid;
+        var processId = context.Process?.Pid;
         if (processId is null
             && string.IsNullOrWhiteSpace(context.Process?.ProcessName)
             && string.IsNullOrWhiteSpace(context.Process?.ExecutablePath)

@@ -3,9 +3,9 @@ using Squads.Core.Hooks.Configuration;
 
 namespace Squads.Core.Hooks;
 
-public static class CodexHookForwarder
+public static class AgentHookForwarder
 {
-    public static Task<int> RunAsync(CodexHookOptions options)
+    public static Task<int> RunAsync(AgentHookOptions options)
     {
         return HookForwardingApplication.RunAsync(options);
     }

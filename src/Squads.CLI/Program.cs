@@ -30,26 +30,28 @@ static Command CreateMonitorCommand()
 static Command CreateHookCommand()
 {
     var command = new Command("hook", "Receive hook payloads from supported tools.");
-    command.Subcommands.Add(CreateCodexHookCommand());
+    command.Subcommands.Add(CreateAgentHookCommand(AgentIds.Codex, "Forward a Codex hook payload from stdin to the monitor."));
+    command.Subcommands.Add(CreateAgentHookCommand(AgentIds.Claude, "Forward a Claude Code hook payload from stdin to the monitor."));
+    command.Subcommands.Add(CreateHookInstallCommand());
     return command;
 }
 
-static Command CreateCodexHookCommand()
+static Command CreateAgentHookCommand(string agentId, string description)
 {
     var sourceOption = new Option<string>("--source")
     {
         Description = "Hook source label.",
-        DefaultValueFactory = _ => CodexHookOptions.DefaultSource
+        DefaultValueFactory = _ => agentId
     };
     var pipeNameOption = new Option<string>("--pipe-name")
     {
         Description = "Named pipe used for local hook delivery.",
-        DefaultValueFactory = _ => CodexHookOptions.PipeNameFromEnvironment()
+        DefaultValueFactory = _ => AgentHookOptions.PipeNameFromEnvironment(agentId)
     };
     var timeoutOption = new Option<int>("--timeout-ms")
     {
         Description = "Delivery timeout in milliseconds.",
-        DefaultValueFactory = _ => CodexHookOptions.DefaultTimeoutMs
+        DefaultValueFactory = _ => AgentHookOptions.DefaultTimeoutMs
     };
     timeoutOption.Validators.Add(result =>
     {
@@ -63,7 +65,7 @@ static Command CreateCodexHookCommand()
     var debugOption = new Option<bool>("--debug")
     {
         Description = "Write hook delivery failures to stderr.",
-        DefaultValueFactory = _ => CodexHookOptions.DebugFromEnvironment()
+        DefaultValueFactory = _ => AgentHookOptions.DebugFromEnvironment(agentId)
     };
     var strictOption = new Option<bool>("--strict")
     {
@@ -74,7 +76,7 @@ static Command CreateCodexHookCommand()
         Description = "Print the generated hook envelope instead of sending it."
     };
 
-    var command = new Command("codex", "Forward a Codex hook payload from stdin to the monitor.")
+    var command = new Command(agentId, description)
     {
         sourceOption,
         pipeNameOption,
@@ -86,13 +88,56 @@ static Command CreateCodexHookCommand()
     command.SetAction(parseResult =>
     {
         var source = parseResult.GetValue(sourceOption);
-        return CodexHookForwarder.RunAsync(new CodexHookOptions(
-            Source: string.IsNullOrWhiteSpace(source) ? CodexHookOptions.DefaultSource : source,
-            PipeName: parseResult.GetValue(pipeNameOption) ?? CodexHookOptions.DefaultPipeName,
+        return AgentHookForwarder.RunAsync(new AgentHookOptions(
+            AgentId: agentId,
+            Source: string.IsNullOrWhiteSpace(source) ? agentId : source,
+            PipeName: parseResult.GetValue(pipeNameOption) ?? AgentHookOptions.DefaultPipeName,
             TimeoutMs: parseResult.GetValue(timeoutOption),
             Debug: parseResult.GetValue(debugOption),
             Strict: parseResult.GetValue(strictOption),
             DryRun: parseResult.GetValue(dryRunOption)));
+    });
+
+    return command;
+}
+
+static Command CreateHookInstallCommand()
+{
+    var command = new Command("install", "Install managed hook configuration for supported tools.");
+    command.Subcommands.Add(CreateClaudeHookInstallCommand());
+    return command;
+}
+
+static Command CreateClaudeHookInstallCommand()
+{
+    var settingsPathOption = new Option<string?>("--settings-path")
+    {
+        Description = "Claude settings.json path. Defaults to %USERPROFILE%\\.claude\\settings.json."
+    };
+    var commandOption = new Option<string?>("--command")
+    {
+        Description = "Hook command to write into Claude settings. Defaults to this Squads CLI."
+    };
+    var dryRunOption = new Option<bool>("--dry-run")
+    {
+        Description = "Print the updated settings JSON without writing it."
+    };
+
+    var command = new Command("claude", "Install Squads hooks into Claude Code settings.")
+    {
+        settingsPathOption,
+        commandOption,
+        dryRunOption
+    };
+    command.SetAction(parseResult =>
+    {
+        var dryRun = parseResult.GetValue(dryRunOption);
+        var updated = new ClaudeHookInstaller().Install(
+            parseResult.GetValue(settingsPathOption),
+            parseResult.GetValue(commandOption),
+            dryRun);
+        Console.WriteLine(dryRun ? updated : "Claude hooks installed.");
+        return 0;
     });
 
     return command;
@@ -107,7 +152,7 @@ static Command CreateSessionsCommand()
     var timeoutOption = new Option<int>("--timeout-ms")
     {
         Description = "Local monitor query timeout in milliseconds.",
-        DefaultValueFactory = _ => CodexHookOptions.DefaultTimeoutMs
+        DefaultValueFactory = _ => AgentHookOptions.DefaultTimeoutMs
     };
     timeoutOption.Validators.Add(result =>
     {
@@ -149,7 +194,7 @@ static Command CreateJumpCommand()
     var timeoutOption = new Option<int>("--timeout-ms")
     {
         Description = "Local monitor command timeout in milliseconds.",
-        DefaultValueFactory = _ => CodexHookOptions.DefaultTimeoutMs
+        DefaultValueFactory = _ => AgentHookOptions.DefaultTimeoutMs
     };
     timeoutOption.Validators.Add(result =>
     {

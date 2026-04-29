@@ -33,6 +33,10 @@ internal static class HookMetadataExtractor
         Capture(metadata, payload.Value, "thread_id");
         Capture(metadata, payload.Value, "threadId");
         Capture(metadata, payload.Value, "hook_event_name");
+        Capture(metadata, payload.Value, "transcript_path");
+        Capture(metadata, payload.Value, "transcriptPath");
+        Capture(metadata, payload.Value, "permissionDecision");
+        Capture(metadata, payload.Value, "notification_type");
 
         return metadata;
     }

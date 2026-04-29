@@ -9,14 +9,19 @@ namespace Squads.Core.Hooks.Application;
 
 internal static class HookForwardingApplication
 {
-    public static async Task<int> RunAsync(CodexHookOptions options)
+    public static async Task<int> RunAsync(AgentHookOptions options)
     {
         try
         {
             var stdin = await Console.In.ReadToEndAsync();
             var processInfo = SystemProcessInfoProvider.GetCurrent(Environment.GetCommandLineArgs());
             var terminalInfo = TerminalInfoProvider.GetCurrent();
-            var envelope = HookDeliveryEnvelopeFactory.Create(stdin, options.Source, processInfo, terminalInfo);
+            var envelope = HookDeliveryEnvelopeFactory.Create(
+                stdin,
+                options.AgentId,
+                options.Source,
+                processInfo,
+                terminalInfo);
 
             if (options.DryRun)
             {
@@ -27,21 +32,21 @@ internal static class HookForwardingApplication
             var result = await DeliverAsync(options, envelope);
             if (!result.IsSuccess && options.Debug)
             {
-                Console.Error.WriteLine($"Squads Codex hook: pipe delivery failed: {result.Error ?? "unknown error"}.");
+                Console.Error.WriteLine($"Squads {options.AgentId} hook: pipe delivery failed: {result.Error ?? "unknown error"}.");
             }
         }
         catch (Exception ex) when (!options.Strict)
         {
             if (options.Debug)
             {
-                Console.Error.WriteLine($"Squads Codex hook: {ex.GetType().Name}: {ex.Message}");
+                Console.Error.WriteLine($"Squads {options.AgentId} hook: {ex.GetType().Name}: {ex.Message}");
             }
         }
         catch (Exception ex)
         {
             if (options.Debug)
             {
-                Console.Error.WriteLine($"Squads Codex hook: {ex}");
+                Console.Error.WriteLine($"Squads {options.AgentId} hook: {ex}");
             }
 
             return 1;
@@ -50,7 +55,9 @@ internal static class HookForwardingApplication
         return 0;
     }
 
-    private static async Task<PipeDeliveryResult> DeliverAsync(CodexHookOptions options, Contracts.HookDeliveryEnvelope envelope)
+    private static async Task<PipeDeliveryResult> DeliverAsync(
+        AgentHookOptions options,
+        Contracts.HookDeliveryEnvelope envelope)
     {
         var timeout = TimeSpan.FromMilliseconds(options.TimeoutMs);
         var pipeClient = new PipeHookClient(options.PipeName, timeout);

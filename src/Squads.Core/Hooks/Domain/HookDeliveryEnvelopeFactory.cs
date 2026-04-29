@@ -9,6 +9,7 @@ internal static class HookDeliveryEnvelopeFactory
 {
     public static HookDeliveryEnvelope Create(
         string stdin,
+        string provider,
         string source,
         HookProcessInfo process,
         HookTerminalInfo terminal)
@@ -32,16 +33,19 @@ internal static class HookDeliveryEnvelopeFactory
             HookMetadataExtractor.FindString(payload, "threadId"),
             HookMetadataExtractor.FindString(payload, "conversationId"),
             HookMetadataExtractor.FindString(payload, "sessionKey"),
+            HookMetadataExtractor.FindString(payload, "transcript_path"),
+            HookMetadataExtractor.FindString(payload, "transcriptPath"),
             metadata.GetValueOrDefault("session_id"),
             metadata.GetValueOrDefault("thread_id"),
-            metadata.GetValueOrDefault("threadId"));
+            metadata.GetValueOrDefault("threadId"),
+            metadata.GetValueOrDefault("transcript_path"));
 
         metadata["hook_forwarder_version"] = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0";
         metadata["managed_by"] = "squads";
 
         return new HookDeliveryEnvelope(
             Id: Guid.NewGuid(),
-            Provider: "codex",
+            Provider: provider,
             Source: source,
             EventType: eventType,
             SessionId: sessionId,

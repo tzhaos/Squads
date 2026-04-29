@@ -81,6 +81,11 @@ internal sealed class WindowsSessionLocationDetector(
     {
         foreach (var ancestor in ancestors)
         {
+            if (!IsUsefulHostProcess(ancestor))
+            {
+                continue;
+            }
+
             foreach (var window in windows.Where(window => window.ProcessId == ancestor.ProcessId))
             {
                 candidates.Add(CreateWindowLocation(

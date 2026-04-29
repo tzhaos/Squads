@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Squads.Core.Contracts;
+using Squads.Core.Monitor.Claude;
 using Squads.Core.Monitor.Codex;
 using Squads.Core.Monitor.Configuration;
 
@@ -53,14 +54,14 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
             Provider: hook.Provider,
             Phase: SessionPhaseResolver.FromHook(hook.EventType),
             Cwd: hook.Cwd,
-            Title: null,
+            Title: hook.Title ?? HookTitle(hook, agentId),
             Preview: hook.ToolName ?? hook.EventType,
             CurrentAction: HookActionText(hook),
             CurrentToolName: hook.ToolName,
             CurrentActionUpdatedAt: hook.ReceivedAt,
             LastEvent: hook.EventType,
             LastToolName: hook.ToolName,
-            SourcePath: null,
+            SourcePath: hook.SourcePath,
             Location: hook.Location,
             CandidateLocations: hook.CandidateLocations,
             CreatedAt: hook.ReceivedAt,
@@ -92,6 +93,33 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
             CandidateLocations: candidateLocations,
             CreatedAt: thread.CreatedAt,
             LastActivity: thread.UpdatedAt));
+    }
+
+    public void ApplyClaudeSession(
+        ClaudeSessionState session,
+        SessionLocation? location,
+        IReadOnlyList<SessionLocation> candidateLocations,
+        DateTimeOffset observedAt)
+    {
+        Upsert(new SessionState(
+            Key: new SessionKey(AgentIds.Claude, session.SessionId),
+            AgentId: AgentIds.Claude,
+            ExternalSessionId: session.SessionId,
+            Provider: AgentIds.Claude,
+            Phase: SessionPhase.Processing,
+            Cwd: session.WorkingDirectory,
+            Title: ClaudeSessionTitle(session),
+            Preview: session.Entrypoint ?? session.Kind,
+            CurrentAction: "Claude active",
+            CurrentToolName: null,
+            CurrentActionUpdatedAt: observedAt,
+            LastEvent: "claude.session",
+            LastToolName: null,
+            SourcePath: session.TranscriptPath ?? session.SessionFilePath,
+            Location: location,
+            CandidateLocations: candidateLocations,
+            CreatedAt: session.StartedAt,
+            LastActivity: observedAt));
     }
 
     private void Upsert(SessionState incoming)
@@ -176,5 +204,33 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
             "SessionStart" => "Starting",
             _ => hook.ToolName ?? hook.EventType
         };
+    }
+
+    private static string? HookTitle(HookEnvelope hook, string agentId)
+    {
+        if (string.IsNullOrWhiteSpace(hook.Cwd))
+        {
+            return agentId;
+        }
+
+        var projectName = Path.GetFileName(hook.Cwd.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        return string.IsNullOrWhiteSpace(projectName)
+            ? agentId
+            : $"{agentId}: {projectName}";
+    }
+
+    private static string ClaudeSessionTitle(ClaudeSessionState session)
+    {
+        if (string.IsNullOrWhiteSpace(session.WorkingDirectory))
+        {
+            return "claude";
+        }
+
+        var projectName = Path.GetFileName(session.WorkingDirectory.TrimEnd(
+            Path.DirectorySeparatorChar,
+            Path.AltDirectorySeparatorChar));
+        return string.IsNullOrWhiteSpace(projectName)
+            ? "claude"
+            : $"claude: {projectName}";
     }
 }
