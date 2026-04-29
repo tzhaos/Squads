@@ -42,11 +42,28 @@ internal sealed class CodexStateStoreMonitor(
         {
             var thread = threads[index];
             var locations = locationResolver.Resolve(thread, now);
-            sessions.ApplyCodexThread(
-                thread,
-                index == 0 ? SessionPhase.Processing : SessionPhase.Idle,
-                locations.FirstOrDefault(),
-                locations);
+            sessions.Apply(new AgentSessionEvent(
+                Key: new SessionKey(AgentIds.Codex, thread.ThreadId),
+                AgentId: AgentIds.Codex,
+                ExternalSessionId: thread.ThreadId,
+                Provider: AgentIds.Codex,
+                Kind: AgentSessionEventKind.Snapshot,
+                Source: new AgentSessionEventSource("codex.state-store", thread.TranscriptPath),
+                Phase: index == 0 ? SessionPhase.Processing : SessionPhase.Idle,
+                Cwd: thread.WorkingDirectory,
+                Title: thread.Title,
+                Preview: thread.Source,
+                CurrentAction: "Codex Desktop active",
+                CurrentToolName: null,
+                CurrentActionUpdatedAt: thread.UpdatedAt,
+                LastEvent: "codex.state",
+                LastToolName: null,
+                SourcePath: thread.TranscriptPath,
+                Location: locations.FirstOrDefault(),
+                CandidateLocations: locations,
+                LocationHint: null,
+                CreatedAt: thread.CreatedAt,
+                ObservedAt: thread.UpdatedAt));
         }
 
         if (threads.Count > 0)

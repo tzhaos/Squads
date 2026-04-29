@@ -7,7 +7,7 @@ internal sealed class HookIngestionService(HookEnvelopeMapper mapper, SessionSto
 {
     public void ApplyHookDeliveryPayload(JsonElement body)
     {
-        var hook = mapper.FromHookDeliveryPayload(body);
-        store.ApplyHook(hook);
+        var sessionEvent = mapper.FromHookDeliveryPayload(body);
+        store.Apply(sessionEvent);
     }
 }

@@ -1,0 +1,75 @@
+using Squads.Core.Contracts;
+
+namespace Squads.Core.Monitor.Sessions;
+
+internal sealed class SessionReducer
+{
+    public SessionState Reduce(SessionState? existing, AgentSessionEvent incoming)
+    {
+        var incomingState = CreateState(incoming);
+        if (existing is null)
+        {
+            return incomingState;
+        }
+
+        var stateIsCurrent = IsStateAtLeastAsNew(incomingState, existing);
+        var contentIsCurrent = incomingState.LastActivity >= existing.LastActivity;
+
+        return existing with
+        {
+            Phase = stateIsCurrent ? incomingState.Phase : existing.Phase,
+            Cwd = contentIsCurrent ? incomingState.Cwd ?? existing.Cwd : existing.Cwd ?? incomingState.Cwd,
+            Title = contentIsCurrent ? incomingState.Title ?? existing.Title : existing.Title ?? incomingState.Title,
+            Preview = contentIsCurrent ? incomingState.Preview ?? existing.Preview : existing.Preview,
+            CurrentAction = stateIsCurrent ? incomingState.CurrentAction ?? existing.CurrentAction : existing.CurrentAction,
+            CurrentToolName = stateIsCurrent ? incomingState.CurrentToolName ?? existing.CurrentToolName : existing.CurrentToolName,
+            CurrentActionUpdatedAt = stateIsCurrent
+                ? incomingState.CurrentActionUpdatedAt ?? existing.CurrentActionUpdatedAt
+                : existing.CurrentActionUpdatedAt,
+            LastEvent = stateIsCurrent ? incomingState.LastEvent ?? existing.LastEvent : existing.LastEvent,
+            LastToolName = stateIsCurrent ? incomingState.LastToolName ?? existing.LastToolName : existing.LastToolName,
+            SourcePath = contentIsCurrent ? incomingState.SourcePath ?? existing.SourcePath : existing.SourcePath ?? incomingState.SourcePath,
+            Location = stateIsCurrent ? incomingState.Location ?? existing.Location : existing.Location,
+            CandidateLocations = stateIsCurrent && incomingState.CandidateLocations.Count > 0
+                ? incomingState.CandidateLocations
+                : existing.CandidateLocations,
+            LastActivity = incomingState.LastActivity > existing.LastActivity
+                ? incomingState.LastActivity
+                : existing.LastActivity
+        };
+    }
+
+    private static SessionState CreateState(AgentSessionEvent incoming)
+    {
+        return new SessionState(
+            Key: incoming.Key,
+            AgentId: incoming.AgentId,
+            ExternalSessionId: incoming.ExternalSessionId,
+            Provider: incoming.Provider,
+            Phase: incoming.Phase ?? SessionPhase.Idle,
+            Cwd: incoming.Cwd,
+            Title: incoming.Title,
+            Preview: incoming.Preview,
+            CurrentAction: incoming.CurrentAction,
+            CurrentToolName: incoming.CurrentToolName,
+            CurrentActionUpdatedAt: incoming.CurrentActionUpdatedAt,
+            LastEvent: incoming.LastEvent,
+            LastToolName: incoming.LastToolName,
+            SourcePath: incoming.SourcePath ?? incoming.Source.Path,
+            Location: incoming.Location,
+            CandidateLocations: incoming.CandidateLocations,
+            CreatedAt: incoming.CreatedAt ?? incoming.ObservedAt,
+            LastActivity: incoming.ObservedAt);
+    }
+
+    private static bool IsStateAtLeastAsNew(SessionState incoming, SessionState existing)
+    {
+        if (incoming.CurrentActionUpdatedAt is not { } incomingTimestamp)
+        {
+            return false;
+        }
+
+        return existing.CurrentActionUpdatedAt is not { } existingTimestamp
+            || incomingTimestamp >= existingTimestamp;
+    }
+}

@@ -14,6 +14,7 @@ internal static class ServiceCollectionExtensions
     {
         services.AddSingleton(SessionVisibilityOptions.FromEnvironment());
         services.AddSingleton(CodexStateStoreOptions.FromEnvironment());
+        services.AddSingleton<SessionReducer>();
         services.AddSingleton<SessionStore>();
         services.AddSingleton<ICodexThreadStateSource, SqliteCodexThreadStateSource>();
         services.AddSingleton<CodexDesktopLocationResolver>();

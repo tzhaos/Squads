@@ -2,12 +2,13 @@ using System.Text.Json;
 using Squads.Core.Contracts;
 using Squads.Core.Contracts.Json;
 using Squads.Core.Locations;
+using Squads.Core.Monitor.Sessions;
 
 namespace Squads.Core.Monitor.Hooks;
 
 internal sealed class HookEnvelopeMapper
 {
-    public HookEnvelope FromHookDeliveryPayload(JsonElement body)
+    public AgentSessionEvent FromHookDeliveryPayload(JsonElement body)
     {
         var payload = JsonElementReader.FindObject(body, "payload");
         var metadata = JsonElementReader.FindObject(body, "metadata");
@@ -52,18 +53,34 @@ internal sealed class HookEnvelopeMapper
             .CreateDefault()
             .Resolve(CreateLocationContext(body, cwd, DateTimeOffset.UtcNow));
 
-        return new HookEnvelope(
-            Provider: JsonElementReader.FindString(body, "provider") ?? "codex",
-            EventType: eventType,
-            ExternalSessionId: sessionId,
+        var agentId = JsonElementReader.FindString(body, "provider") ?? AgentIds.Codex;
+        var externalSessionId = string.IsNullOrWhiteSpace(sessionId)
+            ? $"hook:{cwd ?? "unknown"}"
+            : sessionId;
+        var receivedAt = DateTimeOffset.UtcNow;
+
+        return new AgentSessionEvent(
+            Key: new SessionKey(agentId, externalSessionId),
+            AgentId: agentId,
+            ExternalSessionId: externalSessionId,
+            Provider: agentId,
+            Kind: AgentSessionEventKind.Hook,
+            Source: new AgentSessionEventSource("local-rpc.agent-event", sourcePath),
+            Phase: SessionPhaseResolver.FromHook(eventType),
             Cwd: cwd,
-            Title: title,
-            ToolName: toolName,
-            Source: JsonElementReader.FindString(body, "source"),
+            Title: title ?? HookTitle(cwd, agentId),
+            Preview: toolName ?? eventType,
+            CurrentAction: HookActionText(eventType, toolName),
+            CurrentToolName: toolName,
+            CurrentActionUpdatedAt: receivedAt,
+            LastEvent: eventType,
+            LastToolName: toolName,
             SourcePath: sourcePath,
             Location: locationResolution.Primary,
             CandidateLocations: locationResolution.Candidates,
-            ReceivedAt: DateTimeOffset.UtcNow);
+            LocationHint: null,
+            CreatedAt: receivedAt,
+            ObservedAt: receivedAt);
     }
 
     private static SessionLocationContext CreateLocationContext(
@@ -117,5 +134,34 @@ internal sealed class HookEnvelopeMapper
             || (value.ValueKind == JsonValueKind.String
                 && bool.TryParse(value.GetString(), out var parsed)
                 && parsed);
+    }
+
+    private static string? HookActionText(string? eventType, string? toolName)
+    {
+        return eventType switch
+        {
+            "PermissionRequest" => $"Waiting for approval: {toolName ?? "tool"}",
+            "PreToolUse" => $"Running {toolName ?? "tool"}",
+            "PostToolUse" => $"Finished {toolName ?? "tool"}",
+            "UserPromptSubmit" => "Thinking",
+            "Stop" => "Waiting for input",
+            "SessionStart" => "Starting",
+            _ => toolName ?? eventType
+        };
+    }
+
+    private static string? HookTitle(string? cwd, string agentId)
+    {
+        if (string.IsNullOrWhiteSpace(cwd))
+        {
+            return agentId;
+        }
+
+        var projectName = Path.GetFileName(cwd.TrimEnd(
+            Path.DirectorySeparatorChar,
+            Path.AltDirectorySeparatorChar));
+        return string.IsNullOrWhiteSpace(projectName)
+            ? agentId
+            : $"{agentId}: {projectName}";
     }
 }

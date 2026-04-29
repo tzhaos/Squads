@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Squads.Core.Contracts;
 using Squads.Core.Monitor.Configuration;
 using Squads.Core.Monitor.Sessions;
 
@@ -33,7 +34,28 @@ internal sealed class SessionTranscriptMonitor(
                 continue;
             }
 
-            sessions.ApplyTranscript(observation);
+            sessions.Apply(new AgentSessionEvent(
+                Key: observation.Key,
+                AgentId: observation.Key.AgentId,
+                ExternalSessionId: observation.Key.ExternalSessionId,
+                Provider: observation.Key.AgentId,
+                Kind: AgentSessionEventKind.Transcript,
+                Source: new AgentSessionEventSource("known-transcript", observation.Path),
+                Phase: null,
+                Cwd: null,
+                Title: observation.Title,
+                Preview: observation.Preview,
+                CurrentAction: null,
+                CurrentToolName: null,
+                CurrentActionUpdatedAt: null,
+                LastEvent: "transcript.updated",
+                LastToolName: null,
+                SourcePath: observation.Path,
+                Location: null,
+                CandidateLocations: [],
+                LocationHint: null,
+                CreatedAt: null,
+                ObservedAt: observation.ObservedAt));
             imported++;
         }
 
