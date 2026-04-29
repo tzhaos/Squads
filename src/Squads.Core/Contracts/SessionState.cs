@@ -14,6 +14,7 @@ public sealed record SessionState(
     DateTimeOffset? CurrentActionUpdatedAt,
     string? LastEvent,
     string? LastToolName,
+    AgentSessionEventSource Source,
     string? SourcePath,
     SessionLocation? Location,
     IReadOnlyList<SessionLocation> CandidateLocations,

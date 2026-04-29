@@ -14,18 +14,18 @@ internal static class ServiceCollectionExtensions
     public static IServiceCollection AddSquadsMonitor(this IServiceCollection services)
     {
         services.AddSingleton(SessionVisibilityOptions.FromEnvironment());
-        services.AddSingleton(CodexStateStoreOptions.FromEnvironment());
+        services.AddSingleton(CodexAppServerOptions.FromEnvironment());
         services.AddSingleton<SessionReducer>();
         services.AddSingleton<SessionStore>();
         services.AddSingleton<IAgentEventSink, SessionAgentEventSink>();
-        services.AddSingleton<ICodexThreadStateSource, SqliteCodexThreadStateSource>();
         services.AddSingleton<CodexDesktopLocationResolver>();
+        services.AddSingleton<CodexAppServerMapper>();
         services.AddSingleton<SessionTranscriptReader>();
         services.AddSingleton<HookEnvelopeMapper>();
         services.AddSingleton<LocalHookConnector>();
         services.AddSingleton<ISessionLocationActivator, WindowsSessionLocationActivator>();
         services.AddSingleton<SessionLocationActivationService>();
-        services.AddSingleton<IAgentConnector, CodexStateStoreConnector>();
+        services.AddSingleton<IAgentConnector, CodexAppServerConnector>();
         services.AddSingleton<IAgentConnector, KnownTranscriptConnector>();
         services.AddHostedService<AgentConnectorSupervisor>();
         services.AddSingleton<LocalRpcServer>();

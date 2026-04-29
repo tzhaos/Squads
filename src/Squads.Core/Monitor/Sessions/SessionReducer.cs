@@ -28,6 +28,7 @@ internal sealed class SessionReducer
                 : existing.CurrentActionUpdatedAt,
             LastEvent = stateIsCurrent ? incomingState.LastEvent ?? existing.LastEvent : existing.LastEvent,
             LastToolName = stateIsCurrent ? incomingState.LastToolName ?? existing.LastToolName : existing.LastToolName,
+            Source = stateIsCurrent ? incomingState.Source : existing.Source,
             SourcePath = contentIsCurrent ? incomingState.SourcePath ?? existing.SourcePath : existing.SourcePath ?? incomingState.SourcePath,
             Location = stateIsCurrent ? incomingState.Location ?? existing.Location : existing.Location,
             CandidateLocations = stateIsCurrent && incomingState.CandidateLocations.Count > 0
@@ -55,6 +56,7 @@ internal sealed class SessionReducer
             CurrentActionUpdatedAt: incoming.CurrentActionUpdatedAt,
             LastEvent: incoming.LastEvent,
             LastToolName: incoming.LastToolName,
+            Source: incoming.Source,
             SourcePath: incoming.SourcePath ?? incoming.Source.Path,
             Location: incoming.Location,
             CandidateLocations: incoming.CandidateLocations,

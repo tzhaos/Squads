@@ -12,7 +12,7 @@ internal sealed class CodexDesktopLocationResolver(
     {
     }
 
-    public IReadOnlyList<SessionLocation> Resolve(CodexThreadState thread, DateTimeOffset observedAt)
+    public IReadOnlyList<SessionLocation> Resolve(CodexAppServerThread thread, DateTimeOffset observedAt)
     {
         var processes = processSnapshots.GetProcesses().ToDictionary(process => process.ProcessId);
         var windows = windowSnapshots.GetWindows();
@@ -20,30 +20,30 @@ internal sealed class CodexDesktopLocationResolver(
 
         AddWindowCandidates(
             candidates,
-            thread,
+            thread.Cwd,
             observedAt,
             processes,
             windows,
             IsCodexProcess,
             SessionLocationKind.CodexDesktop,
             SessionLocationConfidence.High,
-            "Matched a visible Codex Desktop window from the Codex state store.");
+            "Matched a visible Codex Desktop window from the Codex app-server.");
 
         if (IsVsCodeSource(thread.Source))
         {
             AddWindowCandidates(
                 candidates,
-                thread,
+                thread.Cwd,
                 observedAt,
                 processes,
                 windows,
                 IsVsCodeProcess,
                 SessionLocationKind.VSCode,
                 SessionLocationConfidence.Medium,
-                "Matched a visible VS Code window from the Codex state store source.");
+                "Matched a visible VS Code window from the Codex app-server source.");
         }
 
-        if (!string.IsNullOrWhiteSpace(thread.WorkingDirectory))
+        if (!string.IsNullOrWhiteSpace(thread.Cwd))
         {
             candidates.Add(new SessionLocation(
                 Kind: SessionLocationKind.Unknown,
@@ -52,12 +52,12 @@ internal sealed class CodexDesktopLocationResolver(
                 ProcessName: null,
                 ExecutablePath: null,
                 WindowTitle: null,
-                WorkingDirectory: thread.WorkingDirectory,
+                WorkingDirectory: thread.Cwd,
                 AppUserModelId: null,
                 TerminalProfile: null,
                 TerminalSessionId: null,
                 Confidence: SessionLocationConfidence.Low,
-                Reason: "Codex state store provided the session working directory.",
+                Reason: "Codex app-server provided the session working directory.",
                 ObservedAt: observedAt));
         }
 
@@ -70,7 +70,7 @@ internal sealed class CodexDesktopLocationResolver(
 
     private static void AddWindowCandidates(
         List<SessionLocation> candidates,
-        CodexThreadState thread,
+        string? workingDirectory,
         DateTimeOffset observedAt,
         IReadOnlyDictionary<int, WindowsProcessSnapshot> processes,
         IReadOnlyList<WindowsWindowSnapshot> windows,
@@ -93,7 +93,7 @@ internal sealed class CodexDesktopLocationResolver(
                 ProcessName: process.ProcessName,
                 ExecutablePath: process.ExecutablePath,
                 WindowTitle: window.Title,
-                WorkingDirectory: thread.WorkingDirectory,
+                WorkingDirectory: workingDirectory,
                 AppUserModelId: null,
                 TerminalProfile: null,
                 TerminalSessionId: null,
