@@ -3,7 +3,7 @@ using Squads.Core.Contracts.Json;
 using Squads.Core.Hooks.Configuration;
 using Squads.Core.Hooks.Domain;
 using Squads.Core.Hooks.Infrastructure;
-using Squads.Core.Pipes;
+using Squads.Core.LocalRpc;
 
 namespace Squads.Core.Hooks.Application;
 
@@ -32,7 +32,7 @@ internal static class HookForwardingApplication
             var result = await DeliverAsync(options, envelope);
             if (!result.IsSuccess && options.Debug)
             {
-                Console.Error.WriteLine($"Squads {options.AgentId} hook: pipe delivery failed: {result.Error ?? "unknown error"}.");
+                Console.Error.WriteLine($"Squads {options.AgentId} hook: local RPC delivery failed: {result.Error ?? "unknown error"}.");
             }
         }
         catch (Exception ex) when (!options.Strict)
@@ -55,12 +55,12 @@ internal static class HookForwardingApplication
         return 0;
     }
 
-    private static async Task<PipeDeliveryResult> DeliverAsync(
+    private static async Task<LocalRpcDeliveryResult> DeliverAsync(
         AgentHookOptions options,
         Contracts.HookDeliveryEnvelope envelope)
     {
         var timeout = TimeSpan.FromMilliseconds(options.TimeoutMs);
-        var pipeClient = new PipeHookClient(options.PipeName, timeout);
-        return await pipeClient.DeliverAsync(envelope);
+        var client = new LocalRpcClient(null, timeout);
+        return await client.SendAgentEventAsync(envelope);
     }
 }

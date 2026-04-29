@@ -4,7 +4,7 @@ using Squads.Core.Hooks.Configuration;
 using Squads.Core.Contracts;
 using Squads.Core.Monitor;
 using Squads.Core.Contracts.Json;
-using Squads.Core.Pipes;
+using Squads.Core.LocalRpc;
 using System.Text.Json;
 
 var rootCommand = new RootCommand("Squads local session monitor and hook tooling.");
@@ -176,9 +176,8 @@ static Command CreateSessionsCommand()
     command.SetAction(async parseResult =>
     {
         var includeInactive = parseResult.GetValue(allOption);
-        var sessions = await PipeSessionClient
-            .CreateDefault(TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
-            .ReadAsync(includeInactive);
+        var sessions = await new LocalRpcClient(null, TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
+            .ReadSessionsAsync(includeInactive);
         Console.WriteLine(JsonSerializer.Serialize(sessions, JsonDefaults.Web));
         return 0;
     });
@@ -218,9 +217,8 @@ static Command CreateJumpCommand()
     };
     command.SetAction(async parseResult =>
     {
-        var result = await PipeLocationClient
-            .CreateDefault(TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
-            .ActivateAsync(new SessionKey(
+        var result = await new LocalRpcClient(null, TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
+            .ActivateLocationAsync(new SessionKey(
                 parseResult.GetValue(agentIdArgument) ?? string.Empty,
                 parseResult.GetValue(externalSessionIdArgument) ?? string.Empty));
 
