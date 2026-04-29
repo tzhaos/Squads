@@ -45,7 +45,7 @@ public sealed class CodexRolloutParserTests
             var snapshot = new CodexRolloutParser().Parse(path);
 
             Assert.NotNull(snapshot);
-            Assert.Equal("session-1", snapshot.SessionId);
+            Assert.Equal("session-1", snapshot.ExternalSessionId);
             Assert.Equal("D:\\Workspace\\Squads", snapshot.Cwd);
             Assert.Equal("Initial title", snapshot.Title);
             Assert.Equal("Running shell_command", snapshot.CurrentAction);

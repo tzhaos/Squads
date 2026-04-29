@@ -6,7 +6,7 @@ namespace Squads.Core.Monitor.Sessions;
 
 internal sealed class SessionStore(CodexSessionsOptions options)
 {
-    private readonly ConcurrentDictionary<string, SessionState> sessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<SessionKey, SessionState> sessions = new();
 
     public SessionState[] Snapshot()
     {
@@ -31,12 +31,17 @@ internal sealed class SessionStore(CodexSessionsOptions options)
 
     public void ApplyHook(HookEnvelope hook)
     {
-        var sessionId = string.IsNullOrWhiteSpace(hook.SessionId)
+        var externalSessionId = string.IsNullOrWhiteSpace(hook.ExternalSessionId)
             ? $"hook:{hook.Cwd ?? "unknown"}"
-            : hook.SessionId;
+            : hook.ExternalSessionId;
+        var agentId = string.IsNullOrWhiteSpace(hook.Provider)
+            ? AgentIds.Codex
+            : hook.Provider;
 
         Upsert(new SessionState(
-            SessionId: sessionId,
+            Key: new SessionKey(agentId, externalSessionId),
+            AgentId: agentId,
+            ExternalSessionId: externalSessionId,
             Provider: hook.Provider,
             Phase: SessionPhaseResolver.FromHook(hook.EventType),
             Cwd: hook.Cwd,
@@ -55,8 +60,10 @@ internal sealed class SessionStore(CodexSessionsOptions options)
     public void ApplyRollout(CodexRolloutSnapshot snapshot)
     {
         Upsert(new SessionState(
-            SessionId: snapshot.SessionId,
-            Provider: "codex",
+            Key: new SessionKey(AgentIds.Codex, snapshot.ExternalSessionId),
+            AgentId: AgentIds.Codex,
+            ExternalSessionId: snapshot.ExternalSessionId,
+            Provider: AgentIds.Codex,
             Phase: snapshot.Phase,
             Cwd: snapshot.Cwd,
             Title: snapshot.Title,
@@ -74,7 +81,7 @@ internal sealed class SessionStore(CodexSessionsOptions options)
     private void Upsert(SessionState incoming)
     {
         sessions.AddOrUpdate(
-            incoming.SessionId,
+            incoming.Key,
             incoming,
             (_, existing) =>
             {

@@ -84,7 +84,7 @@ internal sealed class CodexRolloutParser
         var fileLastWriteAt = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
 
         return new CodexRolloutSnapshot(
-            SessionId: sessionId,
+            ExternalSessionId: sessionId,
             Cwd: cwd,
             Title: title,
             Preview: preview,

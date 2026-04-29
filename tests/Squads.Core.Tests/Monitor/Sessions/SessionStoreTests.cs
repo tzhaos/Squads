@@ -16,14 +16,14 @@ public sealed class SessionStoreTests
         store.ApplyHook(new HookEnvelope(
             Provider: "codex",
             EventType: "PermissionRequest",
-            SessionId: "session-1",
+            ExternalSessionId: "session-1",
             Cwd: "D:\\Workspace\\Squads",
             ToolName: "shell_command",
             Source: "hook",
             ReceivedAt: newerHookAt));
 
         store.ApplyRollout(new CodexRolloutSnapshot(
-            SessionId: "session-1",
+            ExternalSessionId: "session-1",
             Cwd: "D:\\Workspace\\Squads",
             Title: "Older title",
             Preview: "Older preview",
@@ -55,14 +55,14 @@ public sealed class SessionStoreTests
         store.ApplyHook(new HookEnvelope(
             Provider: "codex",
             EventType: "PreToolUse",
-            SessionId: "session-1",
+            ExternalSessionId: "session-1",
             Cwd: "D:\\Workspace\\Squads",
             ToolName: "shell_command",
             Source: "hook",
             ReceivedAt: olderHookAt));
 
         store.ApplyRollout(new CodexRolloutSnapshot(
-            SessionId: "session-1",
+            ExternalSessionId: "session-1",
             Cwd: "D:\\Workspace\\Squads",
             Title: "Current title",
             Preview: "Current preview",
@@ -93,14 +93,14 @@ public sealed class SessionStoreTests
         store.ApplyHook(new HookEnvelope(
             Provider: "codex",
             EventType: "PreToolUse",
-            SessionId: "session-1",
+            ExternalSessionId: "session-1",
             Cwd: "D:\\Workspace\\Squads",
             ToolName: "shell_command",
             Source: "hook",
             ReceivedAt: hookAt));
 
         store.ApplyRollout(new CodexRolloutSnapshot(
-            SessionId: "session-1",
+            ExternalSessionId: "session-1",
             Cwd: "D:\\Workspace\\Squads",
             Title: "Metadata title",
             Preview: null,
@@ -128,7 +128,7 @@ public sealed class SessionStoreTests
         var oldActivity = DateTimeOffset.UtcNow.AddHours(-2);
 
         store.ApplyRollout(new CodexRolloutSnapshot(
-            SessionId: "processing-session",
+            ExternalSessionId: "processing-session",
             Cwd: null,
             Title: null,
             Preview: null,
@@ -143,7 +143,9 @@ public sealed class SessionStoreTests
             LastActivity: oldActivity));
 
         var session = Assert.Single(store.ActiveSnapshot());
-        Assert.Equal("processing-session", session.SessionId);
+        Assert.Equal(AgentIds.Codex, session.AgentId);
+        Assert.Equal("processing-session", session.ExternalSessionId);
+        Assert.Equal(new SessionKey(AgentIds.Codex, "processing-session"), session.Key);
     }
 
     [Fact]
@@ -153,7 +155,7 @@ public sealed class SessionStoreTests
         var oldActivity = DateTimeOffset.UtcNow.AddHours(-2);
 
         store.ApplyRollout(new CodexRolloutSnapshot(
-            SessionId: "idle-session",
+            ExternalSessionId: "idle-session",
             Cwd: null,
             Title: null,
             Preview: null,
@@ -177,7 +179,7 @@ public sealed class SessionStoreTests
         var oldActivity = DateTimeOffset.UtcNow.AddHours(-13);
 
         store.ApplyRollout(new CodexRolloutSnapshot(
-            SessionId: "stale-processing-session",
+            ExternalSessionId: "stale-processing-session",
             Cwd: null,
             Title: null,
             Preview: null,

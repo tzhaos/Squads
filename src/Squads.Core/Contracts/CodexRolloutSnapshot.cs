@@ -1,7 +1,7 @@
 namespace Squads.Core.Contracts;
 
 public sealed record CodexRolloutSnapshot(
-    string SessionId,
+    string ExternalSessionId,
     string? Cwd,
     string? Title,
     string? Preview,

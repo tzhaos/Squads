@@ -35,7 +35,7 @@ internal sealed class HookEnvelopeMapper
         return new HookEnvelope(
             Provider: JsonElementReader.FindString(body, "provider") ?? "codex",
             EventType: eventType,
-            SessionId: sessionId,
+            ExternalSessionId: sessionId,
             Cwd: cwd,
             ToolName: toolName,
             Source: JsonElementReader.FindString(body, "source"),

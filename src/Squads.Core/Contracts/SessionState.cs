@@ -1,7 +1,9 @@
 namespace Squads.Core.Contracts;
 
 public sealed record SessionState(
-    string SessionId,
+    SessionKey Key,
+    string AgentId,
+    string ExternalSessionId,
     string Provider,
     SessionPhase Phase,
     string? Cwd,
