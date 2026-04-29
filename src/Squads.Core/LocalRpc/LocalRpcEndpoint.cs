@@ -10,7 +10,7 @@ using StreamJsonRpc;
 namespace Squads.Core.LocalRpc;
 
 internal sealed class LocalRpcEndpoint(
-    HookIngestionService hooks,
+    LocalHookConnector hooks,
     SessionStore sessions,
     SessionLocationActivationService locationActivation)
 {
@@ -18,7 +18,7 @@ internal sealed class LocalRpcEndpoint(
     public string AgentEvent(JToken payload)
     {
         using var document = JsonDocument.Parse(payload.ToString());
-        hooks.ApplyHookDeliveryPayload(document.RootElement.Clone());
+        hooks.PublishHookDeliveryPayload(document.RootElement.Clone());
         return "ok";
     }
 

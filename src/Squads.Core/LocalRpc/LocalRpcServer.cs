@@ -10,7 +10,7 @@ namespace Squads.Core.LocalRpc;
 
 internal sealed class LocalRpcServer(
     ILogger<LocalRpcServer> logger,
-    HookIngestionService hooks,
+    LocalHookConnector hooks,
     SessionStore sessions,
     SessionLocationActivationService locationActivation) : BackgroundService
 {

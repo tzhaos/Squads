@@ -1,35 +1,58 @@
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Squads.Core.Agents;
 using Squads.Core.Contracts;
 using Squads.Core.Monitor.Configuration;
-using Squads.Core.Monitor.Sessions;
 
 namespace Squads.Core.Monitor.Codex;
 
-internal sealed class CodexStateStoreMonitor(
+internal sealed class CodexStateStoreConnector(
     CodexStateStoreOptions options,
     SessionVisibilityOptions visibilityOptions,
     ICodexThreadStateSource threadSource,
     CodexDesktopLocationResolver locationResolver,
-    SessionStore sessions,
-    ILogger<CodexStateStoreMonitor> logger) : BackgroundService
+    IAgentEventSink sink,
+    ILogger<CodexStateStoreConnector> logger) : IAgentConnector
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    private CancellationTokenSource? stopTokenSource;
+    private Task? loop;
+
+    public string ConnectorId => "codex.state-store";
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        stopTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        loop = Task.Run(() => RunAsync(stopTokenSource.Token), CancellationToken.None);
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (stopTokenSource is null || loop is null)
+        {
+            return;
+        }
+
+        await stopTokenSource.CancelAsync();
+        await loop.WaitAsync(cancellationToken);
+        stopTokenSource.Dispose();
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(options.PollInterval);
 
-        await RefreshAsync(stoppingToken);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        Refresh(cancellationToken);
+        while (await timer.WaitForNextTickAsync(cancellationToken))
         {
-            await RefreshAsync(stoppingToken);
+            Refresh(cancellationToken);
         }
     }
 
-    private Task RefreshAsync(CancellationToken cancellationToken)
+    private void Refresh(CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -42,13 +65,13 @@ internal sealed class CodexStateStoreMonitor(
         {
             var thread = threads[index];
             var locations = locationResolver.Resolve(thread, now);
-            sessions.Apply(new AgentSessionEvent(
+            sink.Publish(new AgentSessionEvent(
                 Key: new SessionKey(AgentIds.Codex, thread.ThreadId),
                 AgentId: AgentIds.Codex,
                 ExternalSessionId: thread.ThreadId,
                 Provider: AgentIds.Codex,
                 Kind: AgentSessionEventKind.Snapshot,
-                Source: new AgentSessionEventSource("codex.state-store", thread.TranscriptPath),
+                Source: new AgentSessionEventSource(ConnectorId, thread.TranscriptPath),
                 Phase: index == 0 ? SessionPhase.Processing : SessionPhase.Idle,
                 Cwd: thread.WorkingDirectory,
                 Title: thread.Title,
@@ -70,7 +93,5 @@ internal sealed class CodexStateStoreMonitor(
         {
             logger.LogDebug("Imported {Count} Codex state store threads", threads.Count);
         }
-
-        return Task.CompletedTask;
     }
 }

@@ -1,23 +1,48 @@
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Squads.Core.Agents;
 using Squads.Core.Contracts;
 using Squads.Core.Monitor.Configuration;
 using Squads.Core.Monitor.Sessions;
 
 namespace Squads.Core.Monitor.Transcripts;
 
-internal sealed class SessionTranscriptMonitor(
+internal sealed class KnownTranscriptConnector(
     SessionVisibilityOptions options,
     SessionStore sessions,
     SessionTranscriptReader reader,
-    ILogger<SessionTranscriptMonitor> logger) : BackgroundService
+    IAgentEventSink sink,
+    ILogger<KnownTranscriptConnector> logger) : IAgentConnector
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    private CancellationTokenSource? stopTokenSource;
+    private Task? loop;
+
+    public string ConnectorId => "known-transcript";
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        stopTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        loop = Task.Run(() => RunAsync(stopTokenSource.Token), CancellationToken.None);
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (stopTokenSource is null || loop is null)
+        {
+            return;
+        }
+
+        await stopTokenSource.CancelAsync();
+        await loop.WaitAsync(cancellationToken);
+        stopTokenSource.Dispose();
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(options.TranscriptPollInterval);
 
         Refresh();
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        while (await timer.WaitForNextTickAsync(cancellationToken))
         {
             Refresh();
         }
@@ -34,13 +59,13 @@ internal sealed class SessionTranscriptMonitor(
                 continue;
             }
 
-            sessions.Apply(new AgentSessionEvent(
+            sink.Publish(new AgentSessionEvent(
                 Key: observation.Key,
                 AgentId: observation.Key.AgentId,
                 ExternalSessionId: observation.Key.ExternalSessionId,
                 Provider: observation.Key.AgentId,
                 Kind: AgentSessionEventKind.Transcript,
-                Source: new AgentSessionEventSource("known-transcript", observation.Path),
+                Source: new AgentSessionEventSource(ConnectorId, observation.Path),
                 Phase: null,
                 Cwd: null,
                 Title: observation.Title,
