@@ -5,7 +5,6 @@ using Squads.Core.Monitor.Codex;
 using Squads.Core.Monitor.Hooks;
 using Squads.Core.Monitor.Sessions;
 using Squads.Core.Monitor.Transcripts;
-using Squads.Core.Pipes;
 
 namespace Squads.Core.Monitor.Configuration;
 
@@ -27,8 +26,6 @@ internal static class ServiceCollectionExtensions
         services.AddHostedService<SessionTranscriptMonitor>();
         services.AddSingleton<LocalRpcServer>();
         services.AddHostedService(provider => provider.GetRequiredService<LocalRpcServer>());
-        services.AddSingleton<PipeServer>();
-        services.AddHostedService(provider => provider.GetRequiredService<PipeServer>());
 
         return services;
     }

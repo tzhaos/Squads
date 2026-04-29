@@ -43,11 +43,6 @@ static Command CreateAgentHookCommand(string agentId, string description)
         Description = "Hook source label.",
         DefaultValueFactory = _ => agentId
     };
-    var pipeNameOption = new Option<string>("--pipe-name")
-    {
-        Description = "Named pipe used for local hook delivery.",
-        DefaultValueFactory = _ => AgentHookOptions.PipeNameFromEnvironment(agentId)
-    };
     var timeoutOption = new Option<int>("--timeout-ms")
     {
         Description = "Delivery timeout in milliseconds.",
@@ -79,7 +74,6 @@ static Command CreateAgentHookCommand(string agentId, string description)
     var command = new Command(agentId, description)
     {
         sourceOption,
-        pipeNameOption,
         timeoutOption,
         debugOption,
         strictOption,
@@ -91,7 +85,6 @@ static Command CreateAgentHookCommand(string agentId, string description)
         return AgentHookForwarder.RunAsync(new AgentHookOptions(
             AgentId: agentId,
             Source: string.IsNullOrWhiteSpace(source) ? agentId : source,
-            PipeName: parseResult.GetValue(pipeNameOption) ?? AgentHookOptions.DefaultPipeName,
             TimeoutMs: parseResult.GetValue(timeoutOption),
             Debug: parseResult.GetValue(debugOption),
             Strict: parseResult.GetValue(strictOption),
