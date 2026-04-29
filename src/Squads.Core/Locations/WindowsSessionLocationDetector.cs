@@ -235,12 +235,17 @@ internal sealed class WindowsSessionLocationDetector(
         WindowsProcessSnapshot process,
         HookTerminalInfo? terminal)
     {
+        if (IsVisualStudioCodeTerminal(terminal?.TerminalProgram))
+        {
+            return SessionLocationKind.VSCode;
+        }
+
         if (!string.IsNullOrWhiteSpace(terminal?.WindowsTerminalSession) || IsWindowsTerminalProcess(process))
         {
             return SessionLocationKind.WindowsTerminal;
         }
 
-        if (IsVsCodeProcess(process) || IsVisualStudioCodeTerminal(terminal?.TerminalProgram))
+        if (IsVsCodeProcess(process))
         {
             return SessionLocationKind.VSCode;
         }

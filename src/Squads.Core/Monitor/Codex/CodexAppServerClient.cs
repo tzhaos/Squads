@@ -26,6 +26,12 @@ internal sealed class CodexAppServerClient(
             return false;
         }
 
+        if (!await WaitUntilReadyAsync(port, cancellationToken))
+        {
+            logger.LogWarning("Codex app-server did not become ready on port {Port}", port);
+            return false;
+        }
+
         var uri = new Uri($"ws://127.0.0.1:{port}");
         for (var attempt = 0; attempt < 20; attempt++)
         {
@@ -58,7 +64,19 @@ internal sealed class CodexAppServerClient(
             {
                 archived = false,
                 limit = 30,
-                sourceKinds = new[] { "cli", "vscode", "exec", "appServer", "custom" },
+                sourceKinds = new[]
+                {
+                    "cli",
+                    "vscode",
+                    "exec",
+                    "appServer",
+                    "subAgent",
+                    "subAgentReview",
+                    "subAgentCompact",
+                    "subAgentThreadSpawn",
+                    "subAgentOther",
+                    "unknown"
+                },
                 sortKey = "updated_at"
             },
             cancellationToken);
@@ -109,7 +127,7 @@ internal sealed class CodexAppServerClient(
         }
 
         var arguments = command.Value.PrefixArguments
-            .Concat(["app-server", "--listen", $"ws://127.0.0.1:{port}", "--session-source", "squads"])
+            .Concat(["app-server", "--listen", $"ws://127.0.0.1:{port}"])
             .ToArray();
         var startInfo = new ProcessStartInfo
         {
@@ -134,6 +152,40 @@ internal sealed class CodexAppServerClient(
         }
 
         return process is not null;
+    }
+
+    private static async Task<bool> WaitUntilReadyAsync(
+        int port,
+        CancellationToken cancellationToken)
+    {
+        using var http = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(1)
+        };
+
+        var uri = new Uri($"http://127.0.0.1:{port}/readyz");
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                using var response = await http.GetAsync(uri, cancellationToken);
+                if (response.IsSuccessStatusCode)
+                {
+                    return true;
+                }
+            }
+            catch (HttpRequestException)
+            {
+            }
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+            }
+
+            await Task.Delay(250, cancellationToken);
+        }
+
+        return false;
     }
 
     private async Task InitializeAsync(CancellationToken cancellationToken)
@@ -171,7 +223,6 @@ internal sealed class CodexAppServerClient(
         pending[id] = completion;
         var payload = JsonSerializer.Serialize(new
         {
-            jsonrpc = "2.0",
             id,
             method,
             @params = parameters
@@ -219,7 +270,10 @@ internal sealed class CodexAppServerClient(
             }
             else
             {
-                completion.TrySetException(new InvalidOperationException("Codex app-server request failed."));
+                var errorMessage = message.TryGetProperty("error", out var error)
+                    ? error.GetRawText()
+                    : "Codex app-server request failed.";
+                completion.TrySetException(new InvalidOperationException(errorMessage));
             }
 
             return;
@@ -254,7 +308,6 @@ internal sealed class CodexAppServerClient(
 
         var payload = JsonSerializer.Serialize(new
         {
-            jsonrpc = "2.0",
             id = idElement.ValueKind == JsonValueKind.String ? idElement.GetString() : idElement.GetRawText(),
             error = new
             {

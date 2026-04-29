@@ -20,9 +20,16 @@ public sealed class LocalRpcClient(string? runtimeFilePath, TimeSpan timeout)
         }
     }
 
-    public Task<SessionState[]> ReadSessionsAsync(bool includeInactive)
+    public Task<AgentProjection[]> ReadAgentsAsync()
     {
-        return InvokeAsync<SessionState[]>(
+        return InvokeAsync<AgentProjection[]>(
+            LocalRpcMethods.AgentsQuery,
+            new LocalRpcAgentQuery());
+    }
+
+    public Task<SessionProjection[]> ReadSessionsAsync(bool includeInactive)
+    {
+        return InvokeAsync<SessionProjection[]>(
             LocalRpcMethods.SessionsQuery,
             new LocalRpcSessionQuery(includeInactive));
     }
@@ -42,10 +49,21 @@ public sealed class LocalRpcClient(string? runtimeFilePath, TimeSpan timeout)
 
         using var socket = new ClientWebSocket();
         await socket.ConnectAsync(url, timeoutTokenSource.Token);
-        using var handler = new WebSocketMessageHandler(socket);
+        using var handler = new WebSocketMessageHandler(socket, LocalRpcMessageFormatter.Create(), 1024 * 1024);
         using var rpc = new JsonRpc(handler);
         rpc.StartListening();
-        return await rpc.InvokeAsync<TResult>(method, payload).WaitAsync(timeoutTokenSource.Token);
+        var result = await rpc
+            .InvokeWithParameterObjectAsync<TResult>(method, payload, timeoutTokenSource.Token)
+            .WaitAsync(timeoutTokenSource.Token);
+        if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+        {
+            await socket.CloseAsync(
+                WebSocketCloseStatus.NormalClosure,
+                "Request completed",
+                timeoutTokenSource.Token);
+        }
+
+        return result;
     }
 
     private LocalRpcRuntimeInfo ReadRuntime()

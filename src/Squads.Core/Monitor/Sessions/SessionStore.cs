@@ -11,6 +11,8 @@ internal sealed class SessionStore(
 {
     private readonly ConcurrentDictionary<SessionKey, SessionState> sessions = new();
 
+    public event EventHandler? Changed;
+
     public SessionState[] Snapshot()
     {
         return ActiveSnapshot();
@@ -57,6 +59,7 @@ internal sealed class SessionStore(
             sessionEvent.Key,
             _ => reducer.Reduce(null, sessionEvent),
             (_, existing) => reducer.Reduce(existing, sessionEvent));
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private bool IsVisible(SessionState session)

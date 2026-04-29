@@ -15,7 +15,8 @@ internal sealed class HookMetadataLocationDetector : ISessionLocationDetector
             && string.IsNullOrWhiteSpace(context.WorkingDirectory)
             && string.IsNullOrWhiteSpace(context.Terminal?.SessionName)
             && string.IsNullOrWhiteSpace(context.Terminal?.WindowsTerminalSession)
-            && string.IsNullOrWhiteSpace(context.Terminal?.TerminalProgram))
+            && string.IsNullOrWhiteSpace(context.Terminal?.TerminalProgram)
+            && string.IsNullOrWhiteSpace(context.SourceApp))
         {
             return [];
         }
@@ -23,7 +24,7 @@ internal sealed class HookMetadataLocationDetector : ISessionLocationDetector
         return
         [
             new SessionLocation(
-                Kind: InferLocationKind(context.Process, context.Terminal),
+                Kind: InferLocationKind(context.Process, context.Terminal, context.SourceApp),
                 ProcessId: processId,
                 WindowHandle: null,
                 ProcessName: context.Process?.ProcessName,
@@ -41,14 +42,17 @@ internal sealed class HookMetadataLocationDetector : ISessionLocationDetector
         ];
     }
 
-    private static SessionLocationKind InferLocationKind(HookProcessInfo? process, HookTerminalInfo? terminal)
+    private static SessionLocationKind InferLocationKind(
+        HookProcessInfo? process,
+        HookTerminalInfo? terminal,
+        string? sourceApp)
     {
         if (!string.IsNullOrWhiteSpace(terminal?.WindowsTerminalSession))
         {
             return SessionLocationKind.WindowsTerminal;
         }
 
-        var name = $"{process?.ProcessName} {process?.ExecutablePath} {terminal?.TerminalProgram}".ToLowerInvariant();
+        var name = $"{process?.ProcessName} {process?.ExecutablePath} {terminal?.TerminalProgram} {sourceApp}".ToLowerInvariant();
         if (name.Contains("powershell") || name.Contains("pwsh"))
         {
             return SessionLocationKind.PowerShell;

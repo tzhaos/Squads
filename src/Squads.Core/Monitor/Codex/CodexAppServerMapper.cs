@@ -26,7 +26,12 @@ internal sealed class CodexAppServerMapper(CodexDesktopLocationResolver location
             SourcePath: thread.Path,
             Location: locations.FirstOrDefault(),
             CandidateLocations: locations,
-            LocationHint: null,
+            LocationHint: new SessionLocationHint(
+                WorkingDirectory: thread.Cwd,
+                Process: null,
+                Terminal: null,
+                SourceApp: "codex.app-server",
+                ObservedAt: thread.UpdatedAt),
             CreatedAt: thread.CreatedAt,
             ObservedAt: thread.UpdatedAt);
     }

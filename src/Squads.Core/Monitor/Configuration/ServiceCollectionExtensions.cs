@@ -15,8 +15,12 @@ internal static class ServiceCollectionExtensions
     {
         services.AddSingleton(SessionVisibilityOptions.FromEnvironment());
         services.AddSingleton(CodexAppServerOptions.FromEnvironment());
+        services.AddSingleton<AgentCatalog>();
+        services.AddSingleton(SessionLocationResolver.CreateDefault());
         services.AddSingleton<SessionReducer>();
         services.AddSingleton<SessionStore>();
+        services.AddSingleton<SessionProjectionMapper>();
+        services.AddSingleton<LocalRpcSessionSubscriptionHub>();
         services.AddSingleton<IAgentEventSink, SessionAgentEventSink>();
         services.AddSingleton<CodexDesktopLocationResolver>();
         services.AddSingleton<CodexAppServerMapper>();

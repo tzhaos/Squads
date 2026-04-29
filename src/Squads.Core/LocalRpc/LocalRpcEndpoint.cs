@@ -1,7 +1,6 @@
 using System.Text.Json;
-using Newtonsoft.Json.Linq;
+using Squads.Core.Agents;
 using Squads.Core.Contracts;
-using Squads.Core.Contracts.Json;
 using Squads.Core.Locations;
 using Squads.Core.Monitor.Hooks;
 using Squads.Core.Monitor.Sessions;
@@ -10,24 +9,51 @@ using StreamJsonRpc;
 namespace Squads.Core.LocalRpc;
 
 internal sealed class LocalRpcEndpoint(
+    AgentCatalog agents,
     LocalHookConnector hooks,
     SessionStore sessions,
+    SessionProjectionMapper projections,
+    LocalRpcSessionSubscriptionHub subscriptions,
     SessionLocationActivationService locationActivation)
 {
-    [JsonRpcMethod(LocalRpcMethods.AgentEvent, UseSingleObjectParameterDeserialization = true)]
-    public string AgentEvent(JToken payload)
+    private JsonRpc? rpc;
+
+    public void Attach(JsonRpc attachedRpc)
     {
-        using var document = JsonDocument.Parse(payload.ToString());
-        hooks.PublishHookDeliveryPayload(document.RootElement.Clone());
+        rpc = attachedRpc;
+    }
+
+    [JsonRpcMethod(LocalRpcMethods.AgentEvent, UseSingleObjectParameterDeserialization = true)]
+    public string AgentEvent(JsonElement payload)
+    {
+        hooks.PublishHookDeliveryPayload(payload.Clone());
         return "ok";
     }
 
-    [JsonRpcMethod(LocalRpcMethods.SessionsQuery, UseSingleObjectParameterDeserialization = true)]
-    public SessionState[] SessionsQuery(LocalRpcSessionQuery? query)
+    [JsonRpcMethod(LocalRpcMethods.AgentsQuery, UseSingleObjectParameterDeserialization = true)]
+    public AgentProjection[] AgentsQuery(LocalRpcAgentQuery? query)
     {
-        return query?.IncludeInactive == true
+        return agents.Query();
+    }
+
+    [JsonRpcMethod(LocalRpcMethods.SessionsQuery, UseSingleObjectParameterDeserialization = true)]
+    public SessionProjection[] SessionsQuery(LocalRpcSessionQuery? query)
+    {
+        var snapshot = query?.IncludeInactive == true
             ? sessions.AllSnapshot()
             : sessions.ActiveSnapshot();
+        return projections.Project(snapshot);
+    }
+
+    [JsonRpcMethod(LocalRpcMethods.SessionsSubscribe, UseSingleObjectParameterDeserialization = true)]
+    public SessionProjection[] SessionsSubscribe(LocalRpcSessionQuery? query)
+    {
+        if (rpc is null)
+        {
+            throw new InvalidOperationException("JSON-RPC connection is not attached.");
+        }
+
+        return subscriptions.Subscribe(rpc, query?.IncludeInactive == true);
     }
 
     [JsonRpcMethod(LocalRpcMethods.SessionLocationActivate, UseSingleObjectParameterDeserialization = true)]

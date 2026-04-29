@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Squads.Core.Agents;
 using Squads.Core.Monitor.Hooks;
 using Squads.Core.Monitor.Sessions;
 using StreamJsonRpc;
@@ -10,8 +11,11 @@ namespace Squads.Core.LocalRpc;
 
 internal sealed class LocalRpcServer(
     ILogger<LocalRpcServer> logger,
+    AgentCatalog agents,
     LocalHookConnector hooks,
     SessionStore sessions,
+    SessionProjectionMapper projections,
+    LocalRpcSessionSubscriptionHub subscriptions,
     SessionLocationActivationService locationActivation) : BackgroundService
 {
     private HttpListener? listener;
@@ -62,10 +66,28 @@ internal sealed class LocalRpcServer(
         try
         {
             var webSocketContext = await context.AcceptWebSocketAsync(subProtocol: null);
-            using var handler = new WebSocketMessageHandler(webSocketContext.WebSocket);
-            using var rpc = new JsonRpc(handler, new LocalRpcEndpoint(hooks, sessions, locationActivation));
+            using var handler = new WebSocketMessageHandler(
+                webSocketContext.WebSocket,
+                LocalRpcMessageFormatter.Create(),
+                1024 * 1024);
+            var endpoint = new LocalRpcEndpoint(
+                agents,
+                hooks,
+                sessions,
+                projections,
+                subscriptions,
+                locationActivation);
+            using var rpc = new JsonRpc(handler, endpoint);
+            endpoint.Attach(rpc);
             rpc.StartListening();
-            await rpc.Completion.WaitAsync(cancellationToken);
+            try
+            {
+                await rpc.Completion.WaitAsync(cancellationToken);
+            }
+            finally
+            {
+                subscriptions.Unsubscribe(rpc);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

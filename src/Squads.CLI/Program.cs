@@ -10,6 +10,7 @@ using System.Text.Json;
 var rootCommand = new RootCommand("Squads local session monitor and hook tooling.");
 rootCommand.Subcommands.Add(CreateMonitorCommand());
 rootCommand.Subcommands.Add(CreateHookCommand());
+rootCommand.Subcommands.Add(CreateAgentsCommand());
 rootCommand.Subcommands.Add(CreateSessionsCommand());
 rootCommand.Subcommands.Add(CreateJumpCommand());
 
@@ -172,6 +173,37 @@ static Command CreateSessionsCommand()
         var sessions = await new LocalRpcClient(null, TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
             .ReadSessionsAsync(includeInactive);
         Console.WriteLine(JsonSerializer.Serialize(sessions, JsonDefaults.Web));
+        return 0;
+    });
+
+    return command;
+}
+
+static Command CreateAgentsCommand()
+{
+    var timeoutOption = new Option<int>("--timeout-ms")
+    {
+        Description = "Local monitor query timeout in milliseconds.",
+        DefaultValueFactory = _ => AgentHookOptions.DefaultTimeoutMs
+    };
+    timeoutOption.Validators.Add(result =>
+    {
+        var timeoutMs = result.GetValueOrDefault<int>();
+        if (timeoutMs is < 100 or > 30_000)
+        {
+            result.AddError("--timeout-ms must be between 100 and 30000.");
+        }
+    });
+
+    var command = new Command("agents", "Print supported agents from the running local monitor.")
+    {
+        timeoutOption
+    };
+    command.SetAction(async parseResult =>
+    {
+        var agents = await new LocalRpcClient(null, TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
+            .ReadAgentsAsync();
+        Console.WriteLine(JsonSerializer.Serialize(agents, JsonDefaults.Web));
         return 0;
     });
 

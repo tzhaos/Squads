@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Squads.Core.Contracts;
 using Squads.Core.Contracts.Json;
-using Squads.Core.Locations;
 using Squads.Core.Monitor.Sessions;
 
 namespace Squads.Core.Monitor.Hooks;
@@ -49,15 +48,13 @@ internal sealed class HookEnvelopeMapper
             JsonElementReader.FindString(payload, "toolName"),
             JsonElementReader.FindString(metadata, "tool_name"),
             JsonElementReader.FindString(metadata, "toolName"));
-        var locationResolution = SessionLocationResolver
-            .CreateDefault()
-            .Resolve(CreateLocationContext(body, cwd, DateTimeOffset.UtcNow));
 
         var agentId = JsonElementReader.FindString(body, "provider") ?? AgentIds.Codex;
         var externalSessionId = string.IsNullOrWhiteSpace(sessionId)
             ? $"hook:{cwd ?? "unknown"}"
             : sessionId;
         var receivedAt = DateTimeOffset.UtcNow;
+        var locationHint = CreateLocationHint(body, cwd, agentId, receivedAt);
 
         return new AgentSessionEvent(
             Key: new SessionKey(agentId, externalSessionId),
@@ -76,22 +73,23 @@ internal sealed class HookEnvelopeMapper
             LastEvent: eventType,
             LastToolName: toolName,
             SourcePath: sourcePath,
-            Location: locationResolution.Primary,
-            CandidateLocations: locationResolution.Candidates,
-            LocationHint: null,
+            Location: null,
+            CandidateLocations: [],
+            LocationHint: locationHint,
             CreatedAt: receivedAt,
             ObservedAt: receivedAt);
     }
 
-    private static SessionLocationContext CreateLocationContext(
+    private static SessionLocationHint CreateLocationHint(
         JsonElement body,
         string? cwd,
+        string agentId,
         DateTimeOffset observedAt)
     {
         var process = JsonElementReader.FindObject(body, "process");
         var terminal = JsonElementReader.FindObject(body, "terminal");
 
-        return new SessionLocationContext(
+        return new SessionLocationHint(
             WorkingDirectory: cwd,
             Process: process is null ? null : new HookProcessInfo(
                 Pid: FindInt(process, "pid") ?? 0,
@@ -105,6 +103,9 @@ internal sealed class HookEnvelopeMapper
                 TerminalProgram: JsonElementReader.FindString(terminal, "terminalProgram"),
                 IsInputRedirected: FindBool(terminal, "isInputRedirected"),
                 IsOutputRedirected: FindBool(terminal, "isOutputRedirected")),
+            SourceApp: JsonElementReader.FirstString(
+                JsonElementReader.FindString(body, "source"),
+                agentId),
             ObservedAt: observedAt);
     }
 

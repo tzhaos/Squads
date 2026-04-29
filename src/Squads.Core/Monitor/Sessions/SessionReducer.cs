@@ -1,8 +1,9 @@
 using Squads.Core.Contracts;
+using Squads.Core.Locations;
 
 namespace Squads.Core.Monitor.Sessions;
 
-internal sealed class SessionReducer
+internal sealed class SessionReducer(SessionLocationResolver locationResolver)
 {
     public SessionState Reduce(SessionState? existing, AgentSessionEvent incoming)
     {
@@ -40,8 +41,18 @@ internal sealed class SessionReducer
         };
     }
 
-    private static SessionState CreateState(AgentSessionEvent incoming)
+    private SessionState CreateState(AgentSessionEvent incoming)
     {
+        var locationResolution = incoming.LocationHint is null
+            ? null
+            : locationResolver.Resolve(incoming.LocationHint);
+        var candidateLocations = MergeCandidateLocations(
+            incoming.CandidateLocations,
+            locationResolution?.Candidates ?? []);
+        var primaryLocation = incoming.Location
+            ?? locationResolution?.Primary
+            ?? candidateLocations.FirstOrDefault();
+
         return new SessionState(
             Key: incoming.Key,
             AgentId: incoming.AgentId,
@@ -58,10 +69,31 @@ internal sealed class SessionReducer
             LastToolName: incoming.LastToolName,
             Source: incoming.Source,
             SourcePath: incoming.SourcePath ?? incoming.Source.Path,
-            Location: incoming.Location,
-            CandidateLocations: incoming.CandidateLocations,
+            Location: primaryLocation,
+            CandidateLocations: candidateLocations,
             CreatedAt: incoming.CreatedAt ?? incoming.ObservedAt,
             LastActivity: incoming.ObservedAt);
+    }
+
+    private static IReadOnlyList<SessionLocation> MergeCandidateLocations(
+        IReadOnlyList<SessionLocation> left,
+        IReadOnlyList<SessionLocation> right)
+    {
+        return left
+            .Concat(right)
+            .DistinctBy(LocationIdentity)
+            .OrderByDescending(location => location.Confidence)
+            .ThenBy(location => location.WindowHandle is null)
+            .ToArray();
+    }
+
+    private static string LocationIdentity(SessionLocation location)
+    {
+        return location.WindowHandle is { } handle && handle != 0
+            ? $"window:{handle}"
+            : location.ProcessId is { } processId
+                ? $"process:{processId}"
+                : $"{location.Kind}:{location.WorkingDirectory}:{location.TerminalSessionId}";
     }
 
     private static bool IsStateAtLeastAsNew(SessionState incoming, SessionState existing)
