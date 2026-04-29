@@ -24,7 +24,8 @@ internal sealed class PipeHookClient(string pipeName, TimeSpan timeout)
             AutoFlush = true
         };
 
-        await writer.WriteLineAsync(JsonSerializer.Serialize(envelope, JsonDefaults.Web));
+        var pipeEnvelope = PipeEnvelope.Create(PipeMessageTypes.AgentEvent, envelope);
+        await writer.WriteLineAsync(JsonSerializer.Serialize(pipeEnvelope, JsonDefaults.Web));
         var response = await reader.ReadLineAsync(timeoutTokenSource.Token);
         return response == "ok"
             ? new PipeDeliveryResult(IsSuccess: true)

@@ -58,18 +58,14 @@ internal sealed class PipeServer(
 
         try
         {
-            using var document = JsonDocument.Parse(line);
-            if (IsSessionQuery(document.RootElement, out var includeInactive))
+            var envelope = JsonSerializer.Deserialize<PipeEnvelope>(line, JsonDefaults.Web);
+            if (envelope is null || envelope.ProtocolVersion != PipeEnvelope.CurrentProtocolVersion)
             {
-                var snapshot = includeInactive
-                    ? sessions.AllSnapshot()
-                    : sessions.ActiveSnapshot();
-                await writer.WriteLineAsync(JsonSerializer.Serialize(snapshot, JsonDefaults.Web));
+                await writer.WriteLineAsync("unsupported pipe protocol");
                 return;
             }
 
-            hooks.ApplyHookDeliveryPayload(document.RootElement.Clone());
-            await writer.WriteLineAsync("ok");
+            await RouteAsync(envelope, writer);
         }
         catch (JsonException ex)
         {
@@ -78,21 +74,31 @@ internal sealed class PipeServer(
         }
     }
 
-    private static bool IsSessionQuery(JsonElement element, out bool includeInactive)
+    private async Task RouteAsync(PipeEnvelope envelope, StreamWriter writer)
     {
-        includeInactive = false;
-        if (!element.TryGetProperty("messageType", out var messageType)
-            || messageType.GetString() != "sessions.query")
+        switch (envelope.MessageType)
         {
-            return false;
+            case PipeMessageTypes.AgentEvent:
+                hooks.ApplyHookDeliveryPayload(envelope.Payload.Clone());
+                await writer.WriteLineAsync("ok");
+                break;
+            case PipeMessageTypes.SessionsQuery:
+                await WriteSessionsAsync(envelope.Payload, writer);
+                break;
+            default:
+                await writer.WriteLineAsync($"unsupported message type: {envelope.MessageType}");
+                break;
         }
-
-        if (element.TryGetProperty("includeInactive", out var includeInactiveElement)
-            && includeInactiveElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
-        {
-            includeInactive = includeInactiveElement.GetBoolean();
-        }
-
-        return true;
     }
+
+    private async Task WriteSessionsAsync(JsonElement payload, StreamWriter writer)
+    {
+        var query = payload.Deserialize<SessionQuery>(JsonDefaults.Web) ?? new SessionQuery(IncludeInactive: false);
+        var snapshot = query.IncludeInactive
+            ? sessions.AllSnapshot()
+            : sessions.ActiveSnapshot();
+        await writer.WriteLineAsync(JsonSerializer.Serialize(snapshot, JsonDefaults.Web));
+    }
+
+    private sealed record SessionQuery(bool IncludeInactive);
 }

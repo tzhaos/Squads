@@ -25,7 +25,10 @@ public sealed class PipeSessionClient(string pipeName, TimeSpan timeout)
             AutoFlush = true
         };
 
-        await writer.WriteLineAsync(JsonSerializer.Serialize(new SessionQuery(includeInactive), JsonDefaults.Web));
+        var envelope = PipeEnvelope.Create(
+            PipeMessageTypes.SessionsQuery,
+            new SessionQuery(includeInactive));
+        await writer.WriteLineAsync(JsonSerializer.Serialize(envelope, JsonDefaults.Web));
         var response = await reader.ReadLineAsync(timeoutTokenSource.Token);
         return string.IsNullOrWhiteSpace(response)
             ? []
@@ -39,6 +42,5 @@ public sealed class PipeSessionClient(string pipeName, TimeSpan timeout)
 
     private sealed record SessionQuery(bool IncludeInactive)
     {
-        public string MessageType => "sessions.query";
     }
 }
