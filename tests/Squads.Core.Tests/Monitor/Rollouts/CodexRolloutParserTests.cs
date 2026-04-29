@@ -52,6 +52,11 @@ public sealed class CodexRolloutParserTests
             Assert.Equal("shell_command", snapshot.CurrentToolName);
             Assert.Equal(toolAt, snapshot.CurrentActionUpdatedAt);
             Assert.Equal(SessionPhase.Processing, snapshot.Phase);
+            Assert.NotNull(snapshot.Location);
+            Assert.Equal(SessionLocationKind.Unknown, snapshot.Location.Kind);
+            Assert.Equal("D:\\Workspace\\Squads", snapshot.Location.WorkingDirectory);
+            Assert.Equal(SessionLocationConfidence.Low, snapshot.Location.Confidence);
+            Assert.Single(snapshot.CandidateLocations);
         }
         finally
         {

@@ -53,6 +53,8 @@ internal sealed class SessionStore(CodexSessionsOptions options)
             LastEvent: hook.EventType,
             LastToolName: hook.ToolName,
             SourcePath: null,
+            Location: hook.Location,
+            CandidateLocations: hook.CandidateLocations,
             CreatedAt: hook.ReceivedAt,
             LastActivity: hook.ReceivedAt));
     }
@@ -74,6 +76,8 @@ internal sealed class SessionStore(CodexSessionsOptions options)
             LastEvent: snapshot.LastEvent,
             LastToolName: snapshot.LastToolName,
             SourcePath: snapshot.SourcePath,
+            Location: snapshot.Location,
+            CandidateLocations: snapshot.CandidateLocations,
             CreatedAt: snapshot.CreatedAt,
             LastActivity: snapshot.LastActivity));
     }
@@ -102,6 +106,10 @@ internal sealed class SessionStore(CodexSessionsOptions options)
                     LastEvent = stateIsCurrent ? incoming.LastEvent ?? existing.LastEvent : existing.LastEvent,
                     LastToolName = stateIsCurrent ? incoming.LastToolName ?? existing.LastToolName : existing.LastToolName,
                     SourcePath = incoming.SourcePath ?? existing.SourcePath,
+                    Location = stateIsCurrent ? incoming.Location ?? existing.Location : existing.Location,
+                    CandidateLocations = stateIsCurrent && incoming.CandidateLocations.Count > 0
+                        ? incoming.CandidateLocations
+                        : existing.CandidateLocations,
                     LastActivity = incoming.LastActivity > existing.LastActivity ? incoming.LastActivity : existing.LastActivity
                 };
             });

@@ -82,6 +82,8 @@ internal sealed class CodexRolloutParser
 
         var fileCreatedAt = new DateTimeOffset(File.GetCreationTimeUtc(path), TimeSpan.Zero);
         var fileLastWriteAt = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
+        var effectiveLastActivity = lastActivity ?? fileLastWriteAt;
+        var location = CreateRolloutLocation(cwd, path, effectiveLastActivity);
 
         return new CodexRolloutSnapshot(
             ExternalSessionId: sessionId,
@@ -95,8 +97,10 @@ internal sealed class CodexRolloutParser
             LastToolName: lastToolName,
             Phase: phase,
             SourcePath: path,
+            Location: location,
+            CandidateLocations: location is null ? [] : [location],
             CreatedAt: createdAt ?? fileCreatedAt,
-            LastActivity: lastActivity ?? fileLastWriteAt);
+            LastActivity: effectiveLastActivity);
     }
 
     private static void ApplySessionMeta(
@@ -318,5 +322,30 @@ internal sealed class CodexRolloutParser
         currentAction = action;
         currentToolName = toolName ?? currentToolName;
         currentActionUpdatedAt = timestamp;
+    }
+
+    private static SessionLocation? CreateRolloutLocation(string? cwd, string sourcePath, DateTimeOffset observedAt)
+    {
+        if (string.IsNullOrWhiteSpace(cwd) && string.IsNullOrWhiteSpace(sourcePath))
+        {
+            return null;
+        }
+
+        return new SessionLocation(
+            Kind: SessionLocationKind.Unknown,
+            ProcessId: null,
+            WindowHandle: null,
+            ProcessName: null,
+            ExecutablePath: null,
+            WindowTitle: null,
+            WorkingDirectory: cwd,
+            AppUserModelId: null,
+            TerminalProfile: null,
+            TerminalSessionId: null,
+            Confidence: string.IsNullOrWhiteSpace(cwd)
+                ? SessionLocationConfidence.Unknown
+                : SessionLocationConfidence.Low,
+            Reason: "Derived from Codex rollout metadata.",
+            ObservedAt: observedAt);
     }
 }

@@ -15,5 +15,7 @@ public sealed record SessionState(
     string? LastEvent,
     string? LastToolName,
     string? SourcePath,
+    SessionLocation? Location,
+    IReadOnlyList<SessionLocation> CandidateLocations,
     DateTimeOffset CreatedAt,
     DateTimeOffset LastActivity);

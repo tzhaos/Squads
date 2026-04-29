@@ -7,4 +7,6 @@ public sealed record HookEnvelope(
     string? Cwd,
     string? ToolName,
     string? Source,
+    SessionLocation? Location,
+    IReadOnlyList<SessionLocation> CandidateLocations,
     DateTimeOffset ReceivedAt);

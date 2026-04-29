@@ -12,5 +12,7 @@ public sealed record CodexRolloutSnapshot(
     string? LastToolName,
     SessionPhase Phase,
     string SourcePath,
+    SessionLocation? Location,
+    IReadOnlyList<SessionLocation> CandidateLocations,
     DateTimeOffset CreatedAt,
     DateTimeOffset LastActivity);

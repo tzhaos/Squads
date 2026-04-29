@@ -20,6 +20,8 @@ public sealed class SessionStoreTests
             Cwd: "D:\\Workspace\\Squads",
             ToolName: "shell_command",
             Source: "hook",
+            Location: null,
+            CandidateLocations: [],
             ReceivedAt: newerHookAt));
 
         store.ApplyRollout(new CodexRolloutSnapshot(
@@ -34,6 +36,8 @@ public sealed class SessionStoreTests
             LastToolName: null,
             Phase: SessionPhase.WaitingForInput,
             SourcePath: "rollout-session-1.jsonl",
+            Location: null,
+            CandidateLocations: [],
             CreatedAt: olderRolloutAt.AddMinutes(-10),
             LastActivity: olderRolloutAt));
 
@@ -59,6 +63,8 @@ public sealed class SessionStoreTests
             Cwd: "D:\\Workspace\\Squads",
             ToolName: "shell_command",
             Source: "hook",
+            Location: null,
+            CandidateLocations: [],
             ReceivedAt: olderHookAt));
 
         store.ApplyRollout(new CodexRolloutSnapshot(
@@ -73,6 +79,8 @@ public sealed class SessionStoreTests
             LastToolName: null,
             Phase: SessionPhase.WaitingForInput,
             SourcePath: "rollout-session-1.jsonl",
+            Location: null,
+            CandidateLocations: [],
             CreatedAt: olderHookAt.AddMinutes(-10),
             LastActivity: newerRolloutAt));
 
@@ -97,6 +105,8 @@ public sealed class SessionStoreTests
             Cwd: "D:\\Workspace\\Squads",
             ToolName: "shell_command",
             Source: "hook",
+            Location: null,
+            CandidateLocations: [],
             ReceivedAt: hookAt));
 
         store.ApplyRollout(new CodexRolloutSnapshot(
@@ -111,6 +121,8 @@ public sealed class SessionStoreTests
             LastToolName: null,
             Phase: SessionPhase.Idle,
             SourcePath: "rollout-session-1.jsonl",
+            Location: null,
+            CandidateLocations: [],
             CreatedAt: hookAt.AddMinutes(-10),
             LastActivity: metadataWriteAt));
 
@@ -139,6 +151,8 @@ public sealed class SessionStoreTests
             LastToolName: "shell_command",
             Phase: SessionPhase.Processing,
             SourcePath: "rollout-processing-session.jsonl",
+            Location: null,
+            CandidateLocations: [],
             CreatedAt: oldActivity.AddMinutes(-1),
             LastActivity: oldActivity));
 
@@ -166,6 +180,8 @@ public sealed class SessionStoreTests
             LastToolName: null,
             Phase: SessionPhase.WaitingForInput,
             SourcePath: "rollout-idle-session.jsonl",
+            Location: null,
+            CandidateLocations: [],
             CreatedAt: oldActivity.AddMinutes(-1),
             LastActivity: oldActivity));
 
@@ -190,6 +206,8 @@ public sealed class SessionStoreTests
             LastToolName: "shell_command",
             Phase: SessionPhase.Processing,
             SourcePath: "rollout-stale-processing-session.jsonl",
+            Location: null,
+            CandidateLocations: [],
             CreatedAt: oldActivity.AddMinutes(-1),
             LastActivity: oldActivity));
 
