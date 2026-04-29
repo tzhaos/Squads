@@ -15,12 +15,15 @@ internal sealed class SessionReducer(SessionLocationResolver locationResolver)
 
         var stateIsCurrent = IsStateAtLeastAsNew(incomingState, existing);
         var contentIsCurrent = incomingState.LastActivity >= existing.LastActivity;
+        var titleIsCurrent = contentIsCurrent
+            || (incoming.Kind == AgentSessionEventKind.Transcript
+                && !string.IsNullOrWhiteSpace(incomingState.Title));
 
         return existing with
         {
             Phase = stateIsCurrent ? incomingState.Phase : existing.Phase,
             Cwd = contentIsCurrent ? incomingState.Cwd ?? existing.Cwd : existing.Cwd ?? incomingState.Cwd,
-            Title = contentIsCurrent ? incomingState.Title ?? existing.Title : existing.Title ?? incomingState.Title,
+            Title = titleIsCurrent ? incomingState.Title ?? existing.Title : existing.Title ?? incomingState.Title,
             Preview = contentIsCurrent ? incomingState.Preview ?? existing.Preview : existing.Preview,
             CurrentAction = stateIsCurrent ? incomingState.CurrentAction ?? existing.CurrentAction : existing.CurrentAction,
             CurrentToolName = stateIsCurrent ? incomingState.CurrentToolName ?? existing.CurrentToolName : existing.CurrentToolName,
@@ -43,9 +46,12 @@ internal sealed class SessionReducer(SessionLocationResolver locationResolver)
 
     private SessionState CreateState(AgentSessionEvent incoming)
     {
-        var locationResolution = incoming.LocationHint is null
-            ? null
-            : locationResolver.Resolve(incoming.LocationHint);
+        var shouldResolveLocationHint = incoming.LocationHint is not null
+            && incoming.Location is null
+            && incoming.CandidateLocations.Count == 0;
+        var locationResolution = shouldResolveLocationHint
+            ? locationResolver.Resolve(incoming.LocationHint!)
+            : null;
         var candidateLocations = MergeCandidateLocations(
             incoming.CandidateLocations,
             locationResolution?.Candidates ?? []);

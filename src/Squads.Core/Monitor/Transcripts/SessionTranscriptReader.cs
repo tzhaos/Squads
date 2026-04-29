@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -7,6 +8,8 @@ namespace Squads.Core.Monitor.Transcripts;
 
 internal sealed class SessionTranscriptReader(ILogger<SessionTranscriptReader> logger)
 {
+    private readonly ConcurrentDictionary<string, DateTimeOffset> observedFiles = new();
+    private const int MaxHeadBytes = 256 * 1024;
     private const int MaxTailBytes = 256 * 1024;
 
     public SessionTranscriptObservation? ReadIfChanged(SessionTranscriptSource source)
@@ -23,30 +26,31 @@ internal sealed class SessionTranscriptReader(ILogger<SessionTranscriptReader> l
         }
 
         var observedAt = new DateTimeOffset(updatedAt, TimeSpan.Zero);
-        if (observedAt <= source.LastObservedActivity)
+        if (observedFiles.TryGetValue(source.Path, out var lastObserved)
+            && observedAt <= lastObserved)
         {
             return null;
         }
 
-        var lastLine = ReadLastNonEmptyLine(source.Path);
-        if (string.IsNullOrWhiteSpace(lastLine))
+        var lines = ReadTranscriptLines(source.Path);
+        if (lines.Count == 0)
         {
             return null;
         }
 
+        observedFiles[source.Path] = observedAt;
         return new SessionTranscriptObservation(
             source.Key,
             source.Path,
-            Title: null,
-            Preview: ExtractPreview(lastLine),
+            Title: ExtractTitle(lines),
+            Preview: ExtractPreview(lines[^1]),
             ObservedAt: observedAt);
     }
 
-    private string? ReadLastNonEmptyLine(string path)
+    private IReadOnlyList<string> ReadTranscriptLines(string path)
     {
         try
         {
-            string? candidate = null;
             using var stream = new FileStream(
                 path,
                 FileMode.Open,
@@ -54,36 +58,85 @@ internal sealed class SessionTranscriptReader(ILogger<SessionTranscriptReader> l
                 FileShare.ReadWrite | FileShare.Delete);
             if (stream.Length == 0)
             {
-                return null;
+                return [];
             }
 
-            var byteCount = (int)Math.Min(stream.Length, MaxTailBytes);
-            var buffer = new byte[byteCount];
-            stream.Seek(-byteCount, SeekOrigin.End);
-            stream.ReadExactly(buffer);
-
-            var text = Encoding.UTF8.GetString(buffer);
-            foreach (var line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Reverse())
-            {
-                if (!string.IsNullOrWhiteSpace(line) && !line.StartsWith('\uFFFD'))
-                {
-                    candidate = line;
-                    break;
-                }
-            }
-
-            return candidate;
+            var text = ReadTranscriptSample(stream);
+            return text
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                .Where(line => !string.IsNullOrWhiteSpace(line) && !line.StartsWith('\uFFFD'))
+                .ToArray();
         }
         catch (IOException ex)
         {
             logger.LogDebug(ex, "Transcript is temporarily unavailable: {Path}", path);
-            return null;
+            return [];
         }
         catch (UnauthorizedAccessException ex)
         {
             logger.LogDebug(ex, "Transcript cannot be read: {Path}", path);
-            return null;
+            return [];
         }
+    }
+
+    private static string ReadTranscriptSample(FileStream stream)
+    {
+        if (stream.Length <= MaxHeadBytes + MaxTailBytes)
+        {
+            var buffer = new byte[stream.Length];
+            stream.ReadExactly(buffer);
+            return Encoding.UTF8.GetString(buffer);
+        }
+
+        var head = new byte[MaxHeadBytes];
+        stream.ReadExactly(head);
+
+        var tail = new byte[MaxTailBytes];
+        stream.Seek(-MaxTailBytes, SeekOrigin.End);
+        stream.ReadExactly(tail);
+
+        return string.Concat(
+            Encoding.UTF8.GetString(head),
+            "\n",
+            Encoding.UTF8.GetString(tail));
+    }
+
+    private static string? ExtractTitle(IReadOnlyList<string> lines)
+    {
+        string? aiTitle = null;
+        string? summary = null;
+        string? firstUserMessage = null;
+
+        foreach (var line in lines)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(line);
+                var root = document.RootElement;
+                var type = JsonElementReader.FindString(root, "type");
+                if (string.Equals(type, "ai-title", StringComparison.OrdinalIgnoreCase))
+                {
+                    aiTitle = TrimTitle(JsonElementReader.FindString(root, "aiTitle"));
+                }
+                else if (summary is null
+                    && string.Equals(type, "summary", StringComparison.OrdinalIgnoreCase))
+                {
+                    summary = TrimTitle(JsonElementReader.FindString(root, "summary"));
+                }
+                else if (firstUserMessage is null
+                    && string.Equals(type, "user", StringComparison.OrdinalIgnoreCase)
+                    && !FindBool(root, "isMeta")
+                    && JsonElementReader.TryGetProperty(root, "message", out var message))
+                {
+                    firstUserMessage = TrimTitle(FirstText(message));
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        return aiTitle ?? summary ?? firstUserMessage;
     }
 
     private static string? ExtractPreview(string line)
@@ -131,7 +184,23 @@ internal sealed class SessionTranscriptReader(ILogger<SessionTranscriptReader> l
         return null;
     }
 
+    private static bool FindBool(JsonElement element, string name)
+    {
+        return JsonElementReader.TryGetProperty(element, name, out var value)
+            && value.ValueKind == JsonValueKind.True;
+    }
+
+    private static string? TrimTitle(string? value)
+    {
+        return TrimText(value, maxLength: 120);
+    }
+
     private static string? TrimPreview(string? value)
+    {
+        return TrimText(value, maxLength: 160);
+    }
+
+    private static string? TrimText(string? value, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -139,8 +208,8 @@ internal sealed class SessionTranscriptReader(ILogger<SessionTranscriptReader> l
         }
 
         var normalized = value.ReplaceLineEndings(" ").Trim();
-        return normalized.Length <= 160
+        return normalized.Length <= maxLength
             ? normalized
-            : string.Concat(normalized.AsSpan(0, 157), "...");
+            : string.Concat(normalized.AsSpan(0, maxLength - 3), "...");
     }
 }

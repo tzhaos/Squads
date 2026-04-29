@@ -38,9 +38,9 @@ public sealed class ClaudeHookInstaller
 
         var root = ReadSettings(path);
         var hooks = GetOrCreateObject(root, "hooks");
-        foreach (var registration in Registrations)
+        foreach (var group in Registrations.GroupBy(registration => registration.EventName))
         {
-            InstallRegistration(hooks, registration, command);
+            InstallRegistrations(hooks, group.Key, group, command);
         }
 
         var json = root.ToJsonString(SettingsJson);
@@ -81,9 +81,13 @@ public sealed class ClaudeHookInstaller
         return created;
     }
 
-    private static void InstallRegistration(JsonObject hooks, HookRegistration registration, string command)
+    private static void InstallRegistrations(
+        JsonObject hooks,
+        string eventName,
+        IEnumerable<HookRegistration> registrations,
+        string command)
     {
-        var existing = hooks[registration.EventName] as JsonArray ?? [];
+        var existing = hooks[eventName] as JsonArray ?? [];
         var filtered = new JsonArray();
         foreach (var entry in existing)
         {
@@ -93,8 +97,12 @@ public sealed class ClaudeHookInstaller
             }
         }
 
-        filtered.Add(CreateHook(registration, command));
-        hooks[registration.EventName] = filtered;
+        foreach (var registration in registrations)
+        {
+            filtered.Add(CreateHook(registration, command));
+        }
+
+        hooks[eventName] = filtered;
     }
 
     private static JsonObject CreateHook(HookRegistration registration, string command)

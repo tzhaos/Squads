@@ -7,7 +7,7 @@ public sealed record SessionProjection(
     SessionPhase Phase,
     string? CurrentAction,
     string? Cwd,
-    string? SourcePath,
+    string? TranscriptReference,
     SessionLocation? Location,
     IReadOnlyList<SessionLocation> CandidateLocations,
     IReadOnlyList<AgentCapability> Capabilities,
