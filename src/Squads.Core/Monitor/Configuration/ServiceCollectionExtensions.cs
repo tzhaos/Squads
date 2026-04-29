@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Squads.Core.LocalRpc;
 using Squads.Core.Locations;
 using Squads.Core.Monitor.Codex;
 using Squads.Core.Monitor.Hooks;
@@ -21,8 +22,11 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<HookEnvelopeMapper>();
         services.AddSingleton<HookIngestionService>();
         services.AddSingleton<ISessionLocationActivator, WindowsSessionLocationActivator>();
+        services.AddSingleton<SessionLocationActivationService>();
         services.AddHostedService<CodexStateStoreMonitor>();
         services.AddHostedService<SessionTranscriptMonitor>();
+        services.AddSingleton<LocalRpcServer>();
+        services.AddHostedService(provider => provider.GetRequiredService<LocalRpcServer>());
         services.AddSingleton<PipeServer>();
         services.AddHostedService(provider => provider.GetRequiredService<PipeServer>());
 

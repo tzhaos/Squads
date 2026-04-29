@@ -15,7 +15,7 @@ internal sealed class PipeServer(
     ILogger<PipeServer> logger,
     HookIngestionService hooks,
     SessionStore sessions,
-    ISessionLocationActivator locationActivator) : BackgroundService
+    SessionLocationActivationService locationActivation) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -120,49 +120,8 @@ internal sealed class PipeServer(
         }
 
         var key = new SessionKey(request.AgentId, request.ExternalSessionId);
-        var session = sessions.Find(key);
-        if (session is null)
-        {
-            await WriteActivationResultAsync(
-                writer,
-                new SessionLocationActivationResult(
-                    false,
-                    $"Session not found: {request.AgentId}/{request.ExternalSessionId}."));
-            return;
-        }
-
-        var activationLocation = ActivationLocations(session).FirstOrDefault(locationActivator.CanActivate);
-        if (activationLocation is null)
-        {
-            await WriteActivationResultAsync(
-                writer,
-                session.Location is null && session.CandidateLocations.Count == 0
-                    ? new SessionLocationActivationResult(false, "Session has no known location.")
-                    : new SessionLocationActivationResult(
-                        false,
-                        "Session location has no window handle or process id to activate."));
-            return;
-        }
-
-        var result = await locationActivator.ActivateAsync(activationLocation, CancellationToken.None);
+        var result = await locationActivation.ActivateAsync(key, CancellationToken.None);
         await WriteActivationResultAsync(writer, result);
-    }
-
-    private static IReadOnlyList<SessionLocation> ActivationLocations(SessionState session)
-    {
-        var locations = new List<SessionLocation>();
-        if (session.Location is not null)
-        {
-            locations.Add(session.Location);
-        }
-
-        locations.AddRange(session.CandidateLocations);
-        return locations
-            .DistinctBy(location => location.WindowHandle is { } handle && handle != 0
-                ? $"window:{handle}"
-                : $"process:{location.ProcessId}")
-            .OrderByDescending(location => location.Confidence)
-            .ToArray();
     }
 
     private static Task WriteActivationResultAsync(
