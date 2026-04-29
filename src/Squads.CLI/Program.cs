@@ -8,16 +8,17 @@ using Squads.Core.Contracts.Json;
 using Squads.Core.Pipes;
 using System.Text.Json;
 
-var rootCommand = new RootCommand("Squads local monitor and Codex hook tooling.");
+var rootCommand = new RootCommand("Squads local session monitor and hook tooling.");
 rootCommand.Subcommands.Add(CreateMonitorCommand());
 rootCommand.Subcommands.Add(CreateHookCommand());
 rootCommand.Subcommands.Add(CreateSessionsCommand());
+rootCommand.Subcommands.Add(CreateJumpCommand());
 
 return await rootCommand.Parse(args).InvokeAsync();
 
 static Command CreateMonitorCommand()
 {
-    var command = new Command("monitor", "Start the local Codex session monitor.");
+    var command = new Command("monitor", "Start the local session monitor.");
     command.SetAction(async (_, cancellationToken) =>
     {
         await SquadsMonitor.RunAsync([], cancellationToken);
@@ -122,7 +123,7 @@ static Command CreateSessionsCommand()
         }
     });
 
-    var command = new Command("sessions", "Print Codex sessions from local rollout files.")
+    var command = new Command("sessions", "Print sessions from the local monitor or rollout files.")
     {
         allOption,
         liveOption,
@@ -138,6 +139,51 @@ static Command CreateSessionsCommand()
             : ReadRolloutSessions(includeInactive);
         Console.WriteLine(JsonSerializer.Serialize(sessions, JsonDefaults.Web));
         return 0;
+    });
+
+    return command;
+}
+
+static Command CreateJumpCommand()
+{
+    var agentIdArgument = new Argument<string>("agentId")
+    {
+        Description = "Agent id for the session, for example codex."
+    };
+    var externalSessionIdArgument = new Argument<string>("externalSessionId")
+    {
+        Description = "Agent-owned session id."
+    };
+    var timeoutOption = new Option<int>("--timeout-ms")
+    {
+        Description = "Local monitor command timeout in milliseconds.",
+        DefaultValueFactory = _ => CodexHookOptions.DefaultTimeoutMs
+    };
+    timeoutOption.Validators.Add(result =>
+    {
+        var timeoutMs = result.GetValueOrDefault<int>();
+        if (timeoutMs is < 100 or > 30_000)
+        {
+            result.AddError("--timeout-ms must be between 100 and 30000.");
+        }
+    });
+
+    var command = new Command("jump", "Jump to a session's known Location.")
+    {
+        agentIdArgument,
+        externalSessionIdArgument,
+        timeoutOption
+    };
+    command.SetAction(async parseResult =>
+    {
+        var result = await PipeLocationClient
+            .CreateDefault(TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
+            .ActivateAsync(new SessionKey(
+                parseResult.GetValue(agentIdArgument) ?? string.Empty,
+                parseResult.GetValue(externalSessionIdArgument) ?? string.Empty));
+
+        Console.WriteLine(JsonSerializer.Serialize(result, JsonDefaults.Web));
+        return result.Success ? 0 : 2;
     });
 
     return command;

@@ -3,6 +3,8 @@ using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Squads.Core.Contracts.Json;
+using Squads.Core.Contracts;
+using Squads.Core.Locations;
 using Squads.Core.Monitor.Configuration;
 using Squads.Core.Monitor.Hooks;
 using Squads.Core.Monitor.Sessions;
@@ -12,7 +14,8 @@ namespace Squads.Core.Pipes;
 internal sealed class PipeServer(
     ILogger<PipeServer> logger,
     HookIngestionService hooks,
-    SessionStore sessions) : BackgroundService
+    SessionStore sessions,
+    ISessionLocationActivator locationActivator) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -85,6 +88,9 @@ internal sealed class PipeServer(
             case PipeMessageTypes.SessionsQuery:
                 await WriteSessionsAsync(envelope.Payload, writer);
                 break;
+            case PipeMessageTypes.SessionLocationActivate:
+                await ActivateSessionLocationAsync(envelope.Payload, writer);
+                break;
             default:
                 await writer.WriteLineAsync($"unsupported message type: {envelope.MessageType}");
                 break;
@@ -100,5 +106,63 @@ internal sealed class PipeServer(
         await writer.WriteLineAsync(JsonSerializer.Serialize(snapshot, JsonDefaults.Web));
     }
 
+    private async Task ActivateSessionLocationAsync(JsonElement payload, StreamWriter writer)
+    {
+        var request = payload.Deserialize<SessionLocationActivateRequest>(JsonDefaults.Web);
+        if (request is null
+            || string.IsNullOrWhiteSpace(request.AgentId)
+            || string.IsNullOrWhiteSpace(request.ExternalSessionId))
+        {
+            await WriteActivationResultAsync(
+                writer,
+                new SessionLocationActivationResult(false, "Invalid session location activation request."));
+            return;
+        }
+
+        var key = new SessionKey(request.AgentId, request.ExternalSessionId);
+        var session = sessions.Find(key);
+        if (session is null)
+        {
+            await WriteActivationResultAsync(
+                writer,
+                new SessionLocationActivationResult(
+                    false,
+                    $"Session not found: {request.AgentId}/{request.ExternalSessionId}."));
+            return;
+        }
+
+        if (session.Location is null)
+        {
+            await WriteActivationResultAsync(
+                writer,
+                new SessionLocationActivationResult(false, "Session has no known location."));
+            return;
+        }
+
+        if (!locationActivator.CanActivate(session.Location))
+        {
+            await WriteActivationResultAsync(
+                writer,
+                new SessionLocationActivationResult(
+                    false,
+                    "Session location has no window handle or process id to activate."));
+            return;
+        }
+
+        var result = await locationActivator.ActivateAsync(session.Location, CancellationToken.None);
+        await WriteActivationResultAsync(writer, result);
+    }
+
+    private static Task WriteActivationResultAsync(
+        StreamWriter writer,
+        SessionLocationActivationResult result)
+    {
+        return writer.WriteLineAsync(JsonSerializer.Serialize(result, JsonDefaults.Web));
+    }
+
     private sealed record SessionQuery(bool IncludeInactive);
+
+    private sealed record SessionLocationActivateRequest(
+        string AgentId,
+        string ExternalSessionId);
 }

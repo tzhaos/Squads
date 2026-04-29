@@ -29,6 +29,13 @@ internal sealed class SessionStore(CodexSessionsOptions options)
             .ToArray();
     }
 
+    public SessionState? Find(SessionKey key)
+    {
+        return sessions.TryGetValue(key, out var session)
+            ? session
+            : null;
+    }
+
     public void ApplyHook(HookEnvelope hook)
     {
         var externalSessionId = string.IsNullOrWhiteSpace(hook.ExternalSessionId)
