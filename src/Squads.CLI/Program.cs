@@ -149,6 +149,10 @@ static Command CreateSessionsCommand()
     {
         Description = "Include inactive sessions."
     };
+    var liveOption = new Option<bool>("--live")
+    {
+        Description = "Query the running local monitor."
+    };
     var timeoutOption = new Option<int>("--timeout-ms")
     {
         Description = "Local monitor query timeout in milliseconds.",
@@ -166,6 +170,7 @@ static Command CreateSessionsCommand()
     var command = new Command("sessions", "Print sessions from the running local monitor.")
     {
         allOption,
+        liveOption,
         timeoutOption
     };
     command.SetAction(async parseResult =>

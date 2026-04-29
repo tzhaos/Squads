@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using Squads.Core.Contracts;
-using Squads.Core.Monitor.Claude;
 using Squads.Core.Monitor.Codex;
 using Squads.Core.Monitor.Configuration;
+using Squads.Core.Monitor.Transcripts;
 
 namespace Squads.Core.Monitor.Sessions;
 
@@ -36,6 +36,18 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
         return sessions.TryGetValue(key, out var session)
             ? session
             : null;
+    }
+
+    public SessionTranscriptSource[] TranscriptSources()
+    {
+        return sessions.Values
+            .Where(session => !string.IsNullOrWhiteSpace(session.SourcePath))
+            .Select(session => new SessionTranscriptSource(
+                session.Key,
+                session.SourcePath!,
+                session.LastActivity))
+            .DistinctBy(source => $"{source.Key.AgentId}:{source.Key.ExternalSessionId}:{source.Path}")
+            .ToArray();
     }
 
     public void ApplyHook(HookEnvelope hook)
@@ -95,31 +107,27 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
             LastActivity: thread.UpdatedAt));
     }
 
-    public void ApplyClaudeSession(
-        ClaudeSessionState session,
-        SessionLocation? location,
-        IReadOnlyList<SessionLocation> candidateLocations,
-        DateTimeOffset observedAt)
+    public void ApplyTranscript(SessionTranscriptObservation observation)
     {
-        Upsert(new SessionState(
-            Key: new SessionKey(AgentIds.Claude, session.SessionId),
-            AgentId: AgentIds.Claude,
-            ExternalSessionId: session.SessionId,
-            Provider: AgentIds.Claude,
-            Phase: SessionPhase.Processing,
-            Cwd: session.WorkingDirectory,
-            Title: ClaudeSessionTitle(session),
-            Preview: session.Entrypoint ?? session.Kind,
-            CurrentAction: "Claude active",
-            CurrentToolName: null,
-            CurrentActionUpdatedAt: observedAt,
-            LastEvent: "claude.session",
-            LastToolName: null,
-            SourcePath: session.TranscriptPath ?? session.SessionFilePath,
-            Location: location,
-            CandidateLocations: candidateLocations,
-            CreatedAt: session.StartedAt,
-            LastActivity: observedAt));
+        sessions.AddOrUpdate(
+            observation.Key,
+            _ => CreateTranscriptOnlySession(observation),
+            (_, existing) =>
+            {
+                if (observation.ObservedAt < existing.LastActivity)
+                {
+                    return existing;
+                }
+
+                return existing with
+                {
+                    Title = existing.Title ?? observation.Title,
+                    Preview = observation.Preview ?? existing.Preview,
+                    SourcePath = observation.Path,
+                    LastEvent = "transcript.updated",
+                    LastActivity = observation.ObservedAt
+                };
+            });
     }
 
     private void Upsert(SessionState incoming)
@@ -168,11 +176,10 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
 
     private bool IsVisible(SessionState session)
     {
-        if (session.Phase is SessionPhase.Processing
-            or SessionPhase.Compacting
-            or SessionPhase.WaitingForApproval)
+        if (session.Phase is SessionPhase.WaitingForApproval
+            or SessionPhase.WaitingForInput)
         {
-            return DateTimeOffset.UtcNow - session.LastActivity <= options.ActivePhaseWindow;
+            return true;
         }
 
         return DateTimeOffset.UtcNow - session.LastActivity <= options.VisibleIdleWindow;
@@ -219,18 +226,26 @@ internal sealed class SessionStore(SessionVisibilityOptions options)
             : $"{agentId}: {projectName}";
     }
 
-    private static string ClaudeSessionTitle(ClaudeSessionState session)
+    private static SessionState CreateTranscriptOnlySession(SessionTranscriptObservation observation)
     {
-        if (string.IsNullOrWhiteSpace(session.WorkingDirectory))
-        {
-            return "claude";
-        }
-
-        var projectName = Path.GetFileName(session.WorkingDirectory.TrimEnd(
-            Path.DirectorySeparatorChar,
-            Path.AltDirectorySeparatorChar));
-        return string.IsNullOrWhiteSpace(projectName)
-            ? "claude"
-            : $"claude: {projectName}";
+        return new SessionState(
+            Key: observation.Key,
+            AgentId: observation.Key.AgentId,
+            ExternalSessionId: observation.Key.ExternalSessionId,
+            Provider: observation.Key.AgentId,
+            Phase: SessionPhase.Idle,
+            Cwd: null,
+            Title: observation.Title,
+            Preview: observation.Preview,
+            CurrentAction: null,
+            CurrentToolName: null,
+            CurrentActionUpdatedAt: null,
+            LastEvent: "transcript.updated",
+            LastToolName: null,
+            SourcePath: observation.Path,
+            Location: null,
+            CandidateLocations: [],
+            CreatedAt: observation.ObservedAt,
+            LastActivity: observation.ObservedAt);
     }
 }
