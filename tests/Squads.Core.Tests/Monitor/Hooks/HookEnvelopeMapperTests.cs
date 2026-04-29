@@ -17,8 +17,8 @@ public sealed class HookEnvelopeMapperTests
               "sessionId": "session-1",
               "cwd": "D:\\Workspace\\Squads",
               "process": {
-                "pid": 10,
-                "parentPid": 20,
+                "pid": 987654,
+                "parentPid": 987655,
                 "processName": "Squads",
                 "executablePath": "D:\\Workspace\\Squads\\Squads.exe"
               },
@@ -37,7 +37,7 @@ public sealed class HookEnvelopeMapperTests
         Assert.Equal("session-1", hook.ExternalSessionId);
         Assert.NotNull(hook.Location);
         Assert.Equal(SessionLocationKind.WindowsTerminal, hook.Location.Kind);
-        Assert.Equal(20, hook.Location.ProcessId);
+        Assert.Equal(987655, hook.Location.ProcessId);
         Assert.Equal("D:\\Workspace\\Squads", hook.Location.WorkingDirectory);
         Assert.Equal("{profile}", hook.Location.TerminalProfile);
         Assert.Equal("{terminal-session}", hook.Location.TerminalSessionId);

@@ -26,5 +26,6 @@ public sealed record HookProcessInfo(
 public sealed record HookTerminalInfo(
     string? SessionName,
     string? WindowsTerminalSession,
+    string? TerminalProgram,
     bool IsInputRedirected,
     bool IsOutputRedirected);

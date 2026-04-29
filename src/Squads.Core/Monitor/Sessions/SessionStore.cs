@@ -4,7 +4,7 @@ using Squads.Core.Monitor.Configuration;
 
 namespace Squads.Core.Monitor.Sessions;
 
-internal sealed class SessionStore(CodexSessionsOptions options)
+internal sealed class SessionStore(SessionVisibilityOptions options)
 {
     private readonly ConcurrentDictionary<SessionKey, SessionState> sessions = new();
 
@@ -64,29 +64,6 @@ internal sealed class SessionStore(CodexSessionsOptions options)
             CandidateLocations: hook.CandidateLocations,
             CreatedAt: hook.ReceivedAt,
             LastActivity: hook.ReceivedAt));
-    }
-
-    public void ApplyRollout(CodexRolloutSnapshot snapshot)
-    {
-        Upsert(new SessionState(
-            Key: new SessionKey(AgentIds.Codex, snapshot.ExternalSessionId),
-            AgentId: AgentIds.Codex,
-            ExternalSessionId: snapshot.ExternalSessionId,
-            Provider: AgentIds.Codex,
-            Phase: snapshot.Phase,
-            Cwd: snapshot.Cwd,
-            Title: snapshot.Title,
-            Preview: snapshot.Preview,
-            CurrentAction: snapshot.CurrentAction,
-            CurrentToolName: snapshot.CurrentToolName,
-            CurrentActionUpdatedAt: snapshot.CurrentActionUpdatedAt,
-            LastEvent: snapshot.LastEvent,
-            LastToolName: snapshot.LastToolName,
-            SourcePath: snapshot.SourcePath,
-            Location: snapshot.Location,
-            CandidateLocations: snapshot.CandidateLocations,
-            CreatedAt: snapshot.CreatedAt,
-            LastActivity: snapshot.LastActivity));
     }
 
     private void Upsert(SessionState incoming)

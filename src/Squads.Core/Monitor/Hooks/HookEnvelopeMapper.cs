@@ -67,6 +67,7 @@ internal sealed class HookEnvelopeMapper
             Terminal: terminal is null ? null : new HookTerminalInfo(
                 SessionName: JsonElementReader.FindString(terminal, "sessionName"),
                 WindowsTerminalSession: JsonElementReader.FindString(terminal, "windowsTerminalSession"),
+                TerminalProgram: JsonElementReader.FindString(terminal, "terminalProgram"),
                 IsInputRedirected: FindBool(terminal, "isInputRedirected"),
                 IsOutputRedirected: FindBool(terminal, "isOutputRedirected")),
             ObservedAt: observedAt);

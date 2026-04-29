@@ -12,14 +12,15 @@ public sealed class SessionLocationResolverTests
         var context = new SessionLocationContext(
             WorkingDirectory: "D:\\Workspace\\Squads",
             Process: new HookProcessInfo(
-                Pid: 10,
-                ParentPid: 20,
+                Pid: 987654,
+                ParentPid: 987655,
                 ProcessName: "Squads",
                 ExecutablePath: "D:\\Workspace\\Squads\\Squads.exe",
                 Arguments: []),
             Terminal: new HookTerminalInfo(
                 SessionName: "{profile}",
                 WindowsTerminalSession: "{terminal-session}",
+                TerminalProgram: null,
                 IsInputRedirected: true,
                 IsOutputRedirected: true),
             ObservedAt: observedAt);
@@ -29,7 +30,7 @@ public sealed class SessionLocationResolverTests
         var location = Assert.Single(resolution.Candidates);
         Assert.Equal(location, resolution.Primary);
         Assert.Equal(SessionLocationKind.WindowsTerminal, location.Kind);
-        Assert.Equal(20, location.ProcessId);
+        Assert.Equal(987655, location.ProcessId);
         Assert.Equal("D:\\Workspace\\Squads", location.WorkingDirectory);
         Assert.Equal(SessionLocationConfidence.Medium, location.Confidence);
         Assert.Equal(observedAt, location.ObservedAt);

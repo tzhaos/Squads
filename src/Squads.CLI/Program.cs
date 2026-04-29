@@ -3,7 +3,6 @@ using Squads.Core.Hooks;
 using Squads.Core.Hooks.Configuration;
 using Squads.Core.Contracts;
 using Squads.Core.Monitor;
-using Squads.Core.Monitor.Sessions;
 using Squads.Core.Contracts.Json;
 using Squads.Core.Pipes;
 using System.Text.Json;
@@ -105,10 +104,6 @@ static Command CreateSessionsCommand()
     {
         Description = "Include inactive sessions."
     };
-    var liveOption = new Option<bool>("--live")
-    {
-        Description = "Read the running monitor over local named pipe instead of scanning rollout files."
-    };
     var timeoutOption = new Option<int>("--timeout-ms")
     {
         Description = "Local monitor query timeout in milliseconds.",
@@ -123,20 +118,17 @@ static Command CreateSessionsCommand()
         }
     });
 
-    var command = new Command("sessions", "Print sessions from the local monitor or rollout files.")
+    var command = new Command("sessions", "Print sessions from the running local monitor.")
     {
         allOption,
-        liveOption,
         timeoutOption
     };
     command.SetAction(async parseResult =>
     {
         var includeInactive = parseResult.GetValue(allOption);
-        var sessions = parseResult.GetValue(liveOption)
-            ? await PipeSessionClient
-                .CreateDefault(TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
-                .ReadAsync(includeInactive)
-            : ReadRolloutSessions(includeInactive);
+        var sessions = await PipeSessionClient
+            .CreateDefault(TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
+            .ReadAsync(includeInactive);
         Console.WriteLine(JsonSerializer.Serialize(sessions, JsonDefaults.Web));
         return 0;
     });
@@ -187,12 +179,4 @@ static Command CreateJumpCommand()
     });
 
     return command;
-}
-
-static SessionState[] ReadRolloutSessions(bool includeInactive)
-{
-    var reader = SessionSnapshotReader.CreateDefault();
-    return includeInactive
-        ? reader.ReadAll()
-        : reader.ReadActive();
 }

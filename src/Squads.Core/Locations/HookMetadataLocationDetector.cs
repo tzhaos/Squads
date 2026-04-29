@@ -14,7 +14,8 @@ internal sealed class HookMetadataLocationDetector : ISessionLocationDetector
             && string.IsNullOrWhiteSpace(context.Process?.ExecutablePath)
             && string.IsNullOrWhiteSpace(context.WorkingDirectory)
             && string.IsNullOrWhiteSpace(context.Terminal?.SessionName)
-            && string.IsNullOrWhiteSpace(context.Terminal?.WindowsTerminalSession))
+            && string.IsNullOrWhiteSpace(context.Terminal?.WindowsTerminalSession)
+            && string.IsNullOrWhiteSpace(context.Terminal?.TerminalProgram))
         {
             return [];
         }
@@ -47,7 +48,7 @@ internal sealed class HookMetadataLocationDetector : ISessionLocationDetector
             return SessionLocationKind.WindowsTerminal;
         }
 
-        var name = $"{process?.ProcessName} {process?.ExecutablePath}".ToLowerInvariant();
+        var name = $"{process?.ProcessName} {process?.ExecutablePath} {terminal?.TerminalProgram}".ToLowerInvariant();
         if (name.Contains("powershell") || name.Contains("pwsh"))
         {
             return SessionLocationKind.PowerShell;

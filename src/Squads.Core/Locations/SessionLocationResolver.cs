@@ -19,6 +19,7 @@ public sealed class SessionLocationResolver(IEnumerable<ISessionLocationDetector
     {
         return new SessionLocationResolver(
         [
+            new WindowsSessionLocationDetector(),
             new HookMetadataLocationDetector()
         ]);
     }
