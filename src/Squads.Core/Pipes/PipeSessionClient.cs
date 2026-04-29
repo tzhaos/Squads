@@ -4,9 +4,9 @@ using Squads.Core.Contracts;
 using Squads.Core.Contracts.Json;
 using Squads.Core.Monitor.Configuration;
 
-namespace Squads.Core.Monitor.Hooks;
+namespace Squads.Core.Pipes;
 
-public sealed class NamedPipeSessionClient(string pipeName, TimeSpan timeout)
+public sealed class PipeSessionClient(string pipeName, TimeSpan timeout)
 {
     public async Task<SessionState[]> ReadAsync(bool includeInactive)
     {
@@ -32,9 +32,9 @@ public sealed class NamedPipeSessionClient(string pipeName, TimeSpan timeout)
             : JsonSerializer.Deserialize<SessionState[]>(response, JsonDefaults.Web) ?? [];
     }
 
-    public static NamedPipeSessionClient CreateDefault(TimeSpan timeout)
+    public static PipeSessionClient CreateDefault(TimeSpan timeout)
     {
-        return new NamedPipeSessionClient(MonitorDefaults.HookPipeName, timeout);
+        return new PipeSessionClient(MonitorDefaults.HookPipeName, timeout);
     }
 
     private sealed record SessionQuery(bool IncludeInactive)

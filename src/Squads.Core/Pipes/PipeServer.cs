@@ -4,12 +4,13 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Squads.Core.Contracts.Json;
 using Squads.Core.Monitor.Configuration;
+using Squads.Core.Monitor.Hooks;
 using Squads.Core.Monitor.Sessions;
 
-namespace Squads.Core.Monitor.Hooks;
+namespace Squads.Core.Pipes;
 
-internal sealed class NamedPipeHookServer(
-    ILogger<NamedPipeHookServer> logger,
+internal sealed class PipeServer(
+    ILogger<PipeServer> logger,
     HookIngestionService hooks,
     SessionStore sessions) : BackgroundService
 {
@@ -35,7 +36,7 @@ internal sealed class NamedPipeHookServer(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Named pipe hook server failed while handling a connection");
+                logger.LogWarning(ex, "Pipe server failed while handling a connection");
             }
         }
     }
@@ -72,7 +73,7 @@ internal sealed class NamedPipeHookServer(
         }
         catch (JsonException ex)
         {
-            logger.LogWarning(ex, "Named pipe hook server received invalid JSON");
+            logger.LogWarning(ex, "Pipe server received invalid JSON");
             await writer.WriteLineAsync("invalid json");
         }
     }

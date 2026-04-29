@@ -3,6 +3,7 @@ using Squads.Core.Contracts.Json;
 using Squads.Core.Hooks.Configuration;
 using Squads.Core.Hooks.Domain;
 using Squads.Core.Hooks.Infrastructure;
+using Squads.Core.Pipes;
 
 namespace Squads.Core.Hooks.Application;
 
@@ -49,10 +50,10 @@ internal static class HookForwardingApplication
         return 0;
     }
 
-    private static async Task<HookDeliveryResult> DeliverAsync(CodexHookOptions options, Contracts.HookDeliveryEnvelope envelope)
+    private static async Task<PipeDeliveryResult> DeliverAsync(CodexHookOptions options, Contracts.HookDeliveryEnvelope envelope)
     {
         var timeout = TimeSpan.FromMilliseconds(options.TimeoutMs);
-        var pipeClient = new NamedPipeMonitorHookClient(options.PipeName, timeout);
+        var pipeClient = new PipeHookClient(options.PipeName, timeout);
         return await pipeClient.DeliverAsync(envelope);
     }
 }

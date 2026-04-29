@@ -3,9 +3,9 @@ using Squads.Core.Hooks;
 using Squads.Core.Hooks.Configuration;
 using Squads.Core.Contracts;
 using Squads.Core.Monitor;
-using Squads.Core.Monitor.Hooks;
 using Squads.Core.Monitor.Sessions;
 using Squads.Core.Contracts.Json;
+using Squads.Core.Pipes;
 using System.Text.Json;
 
 var rootCommand = new RootCommand("Squads local monitor and Codex hook tooling.");
@@ -132,7 +132,7 @@ static Command CreateSessionsCommand()
     {
         var includeInactive = parseResult.GetValue(allOption);
         var sessions = parseResult.GetValue(liveOption)
-            ? await NamedPipeSessionClient
+            ? await PipeSessionClient
                 .CreateDefault(TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
                 .ReadAsync(includeInactive)
             : ReadRolloutSessions(includeInactive);
