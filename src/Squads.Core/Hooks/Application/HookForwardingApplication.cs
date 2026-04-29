@@ -23,11 +23,10 @@ internal static class HookForwardingApplication
                 return 0;
             }
 
-            using var client = new HttpMonitorHookClient(options.Endpoint, TimeSpan.FromMilliseconds(options.TimeoutMs));
-            var result = await client.DeliverAsync(envelope);
+            var result = await DeliverAsync(options, envelope);
             if (!result.IsSuccess && options.Debug)
             {
-                Console.Error.WriteLine($"Squads Codex hook: monitor returned HTTP {(int?)result.StatusCode ?? 0}.");
+                Console.Error.WriteLine($"Squads Codex hook: pipe delivery failed: {result.Error ?? "unknown error"}.");
             }
         }
         catch (Exception ex) when (!options.Strict)
@@ -48,5 +47,12 @@ internal static class HookForwardingApplication
         }
 
         return 0;
+    }
+
+    private static async Task<HookDeliveryResult> DeliverAsync(CodexHookOptions options, Contracts.HookDeliveryEnvelope envelope)
+    {
+        var timeout = TimeSpan.FromMilliseconds(options.TimeoutMs);
+        var pipeClient = new NamedPipeMonitorHookClient(options.PipeName, timeout);
+        return await pipeClient.DeliverAsync(envelope);
     }
 }

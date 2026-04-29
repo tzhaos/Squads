@@ -1,11 +1,17 @@
 using System.CommandLine;
 using Squads.Core.Hooks;
 using Squads.Core.Hooks.Configuration;
+using Squads.Core.Contracts;
 using Squads.Core.Monitor;
+using Squads.Core.Monitor.Hooks;
+using Squads.Core.Monitor.Sessions;
+using Squads.Core.Contracts.Json;
+using System.Text.Json;
 
 var rootCommand = new RootCommand("Squads local monitor and Codex hook tooling.");
 rootCommand.Subcommands.Add(CreateMonitorCommand());
 rootCommand.Subcommands.Add(CreateHookCommand());
+rootCommand.Subcommands.Add(CreateSessionsCommand());
 
 return await rootCommand.Parse(args).InvokeAsync();
 
@@ -35,14 +41,14 @@ static Command CreateCodexHookCommand()
         Description = "Hook source label.",
         DefaultValueFactory = _ => CodexHookOptions.DefaultSource
     };
-    var endpointOption = new Option<Uri>("--endpoint")
+    var pipeNameOption = new Option<string>("--pipe-name")
     {
-        Description = "Monitor hook endpoint.",
-        DefaultValueFactory = _ => CodexHookOptions.EndpointFromEnvironment()
+        Description = "Named pipe used for local hook delivery.",
+        DefaultValueFactory = _ => CodexHookOptions.PipeNameFromEnvironment()
     };
     var timeoutOption = new Option<int>("--timeout-ms")
     {
-        Description = "HTTP timeout in milliseconds.",
+        Description = "Delivery timeout in milliseconds.",
         DefaultValueFactory = _ => CodexHookOptions.DefaultTimeoutMs
     };
     timeoutOption.Validators.Add(result =>
@@ -71,7 +77,7 @@ static Command CreateCodexHookCommand()
     var command = new Command("codex", "Forward a Codex hook payload from stdin to the monitor.")
     {
         sourceOption,
-        endpointOption,
+        pipeNameOption,
         timeoutOption,
         debugOption,
         strictOption,
@@ -82,7 +88,7 @@ static Command CreateCodexHookCommand()
         var source = parseResult.GetValue(sourceOption);
         return CodexHookForwarder.RunAsync(new CodexHookOptions(
             Source: string.IsNullOrWhiteSpace(source) ? CodexHookOptions.DefaultSource : source,
-            Endpoint: parseResult.GetValue(endpointOption) ?? CodexHookOptions.DefaultEndpoint,
+            PipeName: parseResult.GetValue(pipeNameOption) ?? CodexHookOptions.DefaultPipeName,
             TimeoutMs: parseResult.GetValue(timeoutOption),
             Debug: parseResult.GetValue(debugOption),
             Strict: parseResult.GetValue(strictOption),
@@ -90,4 +96,57 @@ static Command CreateCodexHookCommand()
     });
 
     return command;
+}
+
+static Command CreateSessionsCommand()
+{
+    var allOption = new Option<bool>("--all")
+    {
+        Description = "Include inactive sessions."
+    };
+    var liveOption = new Option<bool>("--live")
+    {
+        Description = "Read the running monitor over local named pipe instead of scanning rollout files."
+    };
+    var timeoutOption = new Option<int>("--timeout-ms")
+    {
+        Description = "Local monitor query timeout in milliseconds.",
+        DefaultValueFactory = _ => CodexHookOptions.DefaultTimeoutMs
+    };
+    timeoutOption.Validators.Add(result =>
+    {
+        var timeoutMs = result.GetValueOrDefault<int>();
+        if (timeoutMs is < 100 or > 30_000)
+        {
+            result.AddError("--timeout-ms must be between 100 and 30000.");
+        }
+    });
+
+    var command = new Command("sessions", "Print Codex sessions from local rollout files.")
+    {
+        allOption,
+        liveOption,
+        timeoutOption
+    };
+    command.SetAction(async parseResult =>
+    {
+        var includeInactive = parseResult.GetValue(allOption);
+        var sessions = parseResult.GetValue(liveOption)
+            ? await NamedPipeSessionClient
+                .CreateDefault(TimeSpan.FromMilliseconds(parseResult.GetValue(timeoutOption)))
+                .ReadAsync(includeInactive)
+            : ReadRolloutSessions(includeInactive);
+        Console.WriteLine(JsonSerializer.Serialize(sessions, JsonDefaults.Web));
+        return 0;
+    });
+
+    return command;
+}
+
+static SessionState[] ReadRolloutSessions(bool includeInactive)
+{
+    var reader = SessionSnapshotReader.CreateDefault();
+    return includeInactive
+        ? reader.ReadAll()
+        : reader.ReadActive();
 }

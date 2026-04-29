@@ -4,7 +4,7 @@ namespace Squads.Core.Hooks.Configuration;
 
 public sealed record CodexHookOptions(
     string Source,
-    Uri Endpoint,
+    string PipeName,
     int TimeoutMs,
     bool Debug,
     bool Strict,
@@ -12,14 +12,15 @@ public sealed record CodexHookOptions(
 {
     public const string DefaultSource = "codex";
     public const int DefaultTimeoutMs = 1500;
-    public static readonly Uri DefaultEndpoint = new(MonitorDefaults.HookEndpointUrl);
+    public const string PipeNameEnvironmentVariable = "SQUADS_CODEX_HOOK_PIPE_NAME";
+    public static string DefaultPipeName => MonitorDefaults.HookPipeName;
 
-    public static Uri EndpointFromEnvironment()
+    public static string PipeNameFromEnvironment()
     {
-        var configured = Environment.GetEnvironmentVariable("SQUADS_MONITOR_HOOK_ENDPOINT");
-        return Uri.TryCreate(configured, UriKind.Absolute, out var endpoint)
-            ? endpoint
-            : DefaultEndpoint;
+        var configured = Environment.GetEnvironmentVariable(PipeNameEnvironmentVariable);
+        return string.IsNullOrWhiteSpace(configured)
+            ? DefaultPipeName
+            : configured;
     }
 
     public static bool DebugFromEnvironment()
