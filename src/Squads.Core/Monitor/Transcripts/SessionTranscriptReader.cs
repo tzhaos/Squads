@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Squads.Core.Contracts;
 using Squads.Core.Contracts.Json;
 
 namespace Squads.Core.Monitor.Transcripts;
@@ -38,12 +39,16 @@ internal sealed class SessionTranscriptReader(ILogger<SessionTranscriptReader> l
             return null;
         }
 
+        var activity = InferActivity(lines, observedAt);
         observedFiles[source.Path] = observedAt;
         return new SessionTranscriptObservation(
             source.Key,
             source.Path,
             Title: ExtractTitle(lines),
             Preview: ExtractPreview(lines[^1]),
+            Phase: activity.Phase,
+            CurrentAction: activity.CurrentAction,
+            CurrentActionUpdatedAt: activity.UpdatedAt,
             ObservedAt: observedAt);
     }
 
@@ -184,6 +189,85 @@ internal sealed class SessionTranscriptReader(ILogger<SessionTranscriptReader> l
         return null;
     }
 
+    private static TranscriptActivity InferActivity(
+        IReadOnlyList<string> lines,
+        DateTimeOffset observedAt)
+    {
+        foreach (var line in lines.Reverse())
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(line);
+                var root = document.RootElement;
+                var timestamp = JsonElementReader.FindDateTimeOffset(root, "timestamp") ?? observedAt;
+                var type = JsonElementReader.FindString(root, "type");
+                var payload = JsonElementReader.FindObject(root, "payload");
+                var payloadType = JsonElementReader.FindString(payload, "type");
+
+                if (string.Equals(type, "response_item", StringComparison.OrdinalIgnoreCase))
+                {
+                    var phase = JsonElementReader.FindString(payload, "phase");
+                    if (string.Equals(payloadType, "message", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return string.Equals(phase, "final", StringComparison.OrdinalIgnoreCase)
+                            ? new TranscriptActivity(SessionPhase.Ended, "Done", timestamp)
+                            : new TranscriptActivity(SessionPhase.Processing, "Responding", timestamp);
+                    }
+
+                    if (string.Equals(payloadType, "function_call", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var name = JsonElementReader.FindString(payload, "name");
+                        return new TranscriptActivity(
+                            SessionPhase.Processing,
+                            string.IsNullOrWhiteSpace(name) ? "Running tool" : $"Running {name}",
+                            timestamp);
+                    }
+
+                    if (string.Equals(payloadType, "reasoning", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new TranscriptActivity(SessionPhase.Processing, "Thinking", timestamp);
+                    }
+                }
+
+                if (string.Equals(type, "event_msg", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.Equals(payloadType, "agent_message", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var phase = JsonElementReader.FindString(payload, "phase");
+                        return string.Equals(phase, "final", StringComparison.OrdinalIgnoreCase)
+                            ? new TranscriptActivity(SessionPhase.Ended, "Done", timestamp)
+                            : new TranscriptActivity(SessionPhase.Processing, "Responding", timestamp);
+                    }
+
+                    if (string.Equals(payloadType, "task_started", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new TranscriptActivity(SessionPhase.Processing, "Thinking", timestamp);
+                    }
+
+                    if (string.Equals(payloadType, "exec_command_begin", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new TranscriptActivity(SessionPhase.Processing, "Running command", timestamp);
+                    }
+
+                    if (string.Equals(payloadType, "exec_command_end", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new TranscriptActivity(SessionPhase.Processing, "Reading command output", timestamp);
+                    }
+
+                    if (string.Equals(payloadType, "token_count", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new TranscriptActivity(SessionPhase.Processing, "Thinking", timestamp);
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        return new TranscriptActivity(null, null, null);
+    }
+
     private static bool FindBool(JsonElement element, string name)
     {
         return JsonElementReader.TryGetProperty(element, name, out var value)
@@ -212,4 +296,9 @@ internal sealed class SessionTranscriptReader(ILogger<SessionTranscriptReader> l
             ? normalized
             : string.Concat(normalized.AsSpan(0, maxLength - 3), "...");
     }
+
+    private sealed record TranscriptActivity(
+        SessionPhase? Phase,
+        string? CurrentAction,
+        DateTimeOffset? UpdatedAt);
 }

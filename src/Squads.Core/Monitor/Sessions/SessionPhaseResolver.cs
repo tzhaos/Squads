@@ -12,12 +12,12 @@ internal static class SessionPhaseResolver
             "SubagentStop" => SessionPhase.Ended,
             "PermissionRequest" => SessionPhase.WaitingForApproval,
             "PreCompact" => SessionPhase.Compacting,
-            "Stop" => SessionPhase.WaitingForInput,
+            "Stop" => SessionPhase.Ended,
             "SessionStart" => SessionPhase.Processing,
             "UserPromptSubmit" => SessionPhase.Processing,
             "PreToolUse" => SessionPhase.Processing,
             "PostToolUse" => SessionPhase.Processing,
-            _ => SessionPhase.Processing
+            _ => SessionPhase.Idle
         };
     }
 }

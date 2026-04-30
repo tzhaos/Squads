@@ -7,6 +7,7 @@ internal sealed class CodexAppServerMapper(CodexDesktopLocationResolver location
     public AgentSessionEvent ToSessionEvent(CodexAppServerThread thread, string lastEvent)
     {
         var locations = locationResolver.Resolve(thread, DateTimeOffset.UtcNow);
+        var phase = PhaseFromThread(thread);
         return new AgentSessionEvent(
             Key: new SessionKey(AgentIds.Codex, thread.Id),
             AgentId: AgentIds.Codex,
@@ -14,13 +15,13 @@ internal sealed class CodexAppServerMapper(CodexDesktopLocationResolver location
             Provider: AgentIds.Codex,
             Kind: AgentSessionEventKind.Snapshot,
             Source: new AgentSessionEventSource("codex.app-server", thread.Path),
-            Phase: CodexAppServerProtocol.PhaseFromStatus(thread.StatusType, thread.ActiveFlags),
+            Phase: phase,
             Cwd: thread.Cwd,
             Title: thread.Name,
             Preview: thread.Preview ?? thread.Source,
-            CurrentAction: CurrentAction(thread),
+            CurrentAction: CurrentAction(thread, phase),
             CurrentToolName: null,
-            CurrentActionUpdatedAt: thread.UpdatedAt,
+            CurrentActionUpdatedAt: phase is null ? null : thread.UpdatedAt,
             LastEvent: lastEvent,
             LastToolName: null,
             SourcePath: thread.Path,
@@ -36,14 +37,25 @@ internal sealed class CodexAppServerMapper(CodexDesktopLocationResolver location
             ObservedAt: thread.UpdatedAt);
     }
 
-    private static string CurrentAction(CodexAppServerThread thread)
+    private static SessionPhase? PhaseFromThread(CodexAppServerThread thread)
     {
-        return CodexAppServerProtocol.PhaseFromStatus(thread.StatusType, thread.ActiveFlags) switch
+        if (string.Equals(thread.StatusType, "notLoaded", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return CodexAppServerProtocol.PhaseFromStatus(thread.StatusType, thread.ActiveFlags);
+    }
+
+    private static string? CurrentAction(CodexAppServerThread thread, SessionPhase? phase)
+    {
+        return phase switch
         {
             SessionPhase.WaitingForApproval => "Codex waiting for approval",
-            SessionPhase.WaitingForInput => "Codex waiting for input",
-            SessionPhase.Processing => "Codex active",
-            _ => "Codex idle"
+            SessionPhase.WaitingForInput => "Codex done",
+            SessionPhase.Processing => thread.Preview ?? "Codex running",
+            SessionPhase.Idle => "Codex idle",
+            _ => null
         };
     }
 }

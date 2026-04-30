@@ -1,0 +1,6 @@
+{
+  "name": "Squads Monitor",
+  "description": "Desktop-class monitoring UI for managing multiple AI agent sessions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

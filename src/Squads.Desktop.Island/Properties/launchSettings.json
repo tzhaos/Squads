@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Squads.Desktop.Island (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "Squads.Desktop.Island (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

@@ -50,9 +50,10 @@ internal sealed class HookEnvelopeMapper
             JsonElementReader.FindString(metadata, "toolName"));
 
         var agentId = JsonElementReader.FindString(body, "provider") ?? AgentIds.Codex;
-        var externalSessionId = string.IsNullOrWhiteSpace(sessionId)
+        var normalizedSessionId = NormalizeSessionId(sessionId, sourcePath);
+        var externalSessionId = string.IsNullOrWhiteSpace(normalizedSessionId)
             ? $"hook:{cwd ?? "unknown"}"
-            : sessionId;
+            : normalizedSessionId;
         var receivedAt = DateTimeOffset.UtcNow;
         var locationHint = CreateLocationHint(body, cwd, agentId, receivedAt);
 
@@ -65,7 +66,7 @@ internal sealed class HookEnvelopeMapper
             Source: new AgentSessionEventSource("local-rpc.agent-event", sourcePath),
             Phase: SessionPhaseResolver.FromHook(eventType),
             Cwd: cwd,
-            Title: title ?? HookTitle(cwd, agentId),
+            Title: title,
             Preview: toolName ?? eventType,
             CurrentAction: HookActionText(eventType, toolName),
             CurrentToolName: toolName,
@@ -78,6 +79,30 @@ internal sealed class HookEnvelopeMapper
             LocationHint: locationHint,
             CreatedAt: receivedAt,
             ObservedAt: receivedAt);
+    }
+
+    private static string? NormalizeSessionId(string? sessionId, string? sourcePath)
+    {
+        var value = string.IsNullOrWhiteSpace(sessionId) ? sourcePath : sessionId;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        if (LooksLikeTranscriptPath(value))
+        {
+            var fileName = Path.GetFileNameWithoutExtension(value);
+            return string.IsNullOrWhiteSpace(fileName) ? value : fileName;
+        }
+
+        return value;
+    }
+
+    private static bool LooksLikeTranscriptPath(string value)
+    {
+        return value.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)
+            || value.Contains(Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || value.Contains(Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
     }
 
     private static SessionLocationHint CreateLocationHint(
@@ -145,24 +170,11 @@ internal sealed class HookEnvelopeMapper
             "PreToolUse" => $"Running {toolName ?? "tool"}",
             "PostToolUse" => $"Finished {toolName ?? "tool"}",
             "UserPromptSubmit" => "Thinking",
-            "Stop" => "Waiting for input",
+            "Stop" => "Done",
             "SessionStart" => "Starting",
+            "SessionEnd" => "Done",
+            "SubagentStop" => "Done",
             _ => toolName ?? eventType
         };
-    }
-
-    private static string? HookTitle(string? cwd, string agentId)
-    {
-        if (string.IsNullOrWhiteSpace(cwd))
-        {
-            return agentId;
-        }
-
-        var projectName = Path.GetFileName(cwd.TrimEnd(
-            Path.DirectorySeparatorChar,
-            Path.AltDirectorySeparatorChar));
-        return string.IsNullOrWhiteSpace(projectName)
-            ? agentId
-            : $"{agentId}: {projectName}";
     }
 }

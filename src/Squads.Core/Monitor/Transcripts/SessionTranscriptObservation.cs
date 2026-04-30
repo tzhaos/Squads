@@ -7,4 +7,7 @@ internal sealed record SessionTranscriptObservation(
     string Path,
     string? Title,
     string? Preview,
+    SessionPhase? Phase,
+    string? CurrentAction,
+    DateTimeOffset? CurrentActionUpdatedAt,
     DateTimeOffset ObservedAt);
